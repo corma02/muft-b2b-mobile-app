@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "289050880673",
+    "project_id": "fibertech-234d4",
+    "storage_bucket": "fibertech-234d4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:289050880673:android:5684f5b25b8a0e177b9ee0",
+        "android_client_info": {
+          "package_name": "com.example"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBsiXeKZ9syxhI__P0JmHUkjWozh4UDgTI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "PT Mandiri Utama Fibertech",
+  "description": "Sistem Pemesanan, Estimasi Tangki FRP, Manajemen Stok Gudang, dan Approval Manajerial PT Mandiri Utama Fibertech",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
