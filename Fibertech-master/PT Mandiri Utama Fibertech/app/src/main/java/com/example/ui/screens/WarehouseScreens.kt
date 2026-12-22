@@ -44,6 +44,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -113,7 +117,7 @@ fun WarehouseInventoryScreen(
 
     var selectedTab by remember { mutableStateOf(0) } // 0: Antrean Kirim, 1: Stok & Opname, 2: Log Mutasi
     var selectedCategory by remember { mutableStateOf("Semua") }
-    val categories = listOf("Semua", "Bahan Baku Kimia", "Serat Fiberglass", "Rangka & Baut", "Barang Jadi")
+    val categories = listOf("Semua", "Stok Kritis (ROP)", "Bahan Baku Kimia", "Serat Fiberglass", "Rangka & Baut", "Barang Jadi")
 
     // Filtered orders for Tab 0
     val warehouseOrders = remember(orders) {
@@ -128,6 +132,8 @@ fun WarehouseInventoryScreen(
     var selectedOrderForShipping by remember { mutableStateOf<OrderEntity?>(null) }
     var selectedItemForInbound by remember { mutableStateOf<StockItemEntity?>(null) }
     var selectedItemForOpname by remember { mutableStateOf<StockItemEntity?>(null) }
+    var showAddItemDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -180,6 +186,49 @@ fun WarehouseInventoryScreen(
             }
         }
 
+        // 1. BANNER PERINGATAN STOK MINIMUM (LOW STOCK ALERT)
+        if (criticalRopCount > 0) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        selectedTab = 1
+                        selectedCategory = "Stok Kritis (ROP)"
+                    },
+                color = Color(0xFFFEF3C7),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Warning, contentDescription = null, tint = FiberRed, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Peringatan Stok Minimum (Low Stock Alert)",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                color = FiberRed
+                            )
+                            Text(
+                                text = "Terdapat $criticalRopCount item material di bawah ambang ROP. Klik untuk meninjau stok.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF78350F)
+                            )
+                        }
+                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = FiberRed, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
         // TABS: 0 (Antrean Kirim), 1 (Stok & Opname), 2 (Log Mutasi)
         TabRow(
             selectedTabIndex = selectedTab,
@@ -218,6 +267,8 @@ fun WarehouseInventoryScreen(
                         items(warehouseOrders, key = { it.id }) { order ->
                             WarehouseOrderCard(
                                 order = order,
+                                onStartFabrication = { viewModel.startFabrication(order.id) },
+                                onFinishFabrication = { viewModel.finishFabrication(order.id) },
                                 onProcessShipment = { selectedOrderForShipping = order }
                             )
                         }
@@ -228,9 +279,42 @@ fun WarehouseInventoryScreen(
             1 -> {
                 // 2.C TAB 2 — MANAJEMEN STOK & STOCK OPNAME
                 Column(modifier = Modifier.fillMaxSize()) {
+                    // Header Bar with Search & + Tambah Item
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Cari material / SKU...", fontSize = 12.sp, color = Color.Gray) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { showAddItemDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = FiberTeal),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("+ Item", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
                     // Category Filter Chips
                     LazyRow(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(categories) { cat ->
@@ -246,23 +330,37 @@ fun WarehouseInventoryScreen(
                         }
                     }
 
-                    val filteredStock = remember(stockItems, selectedCategory) {
-                        if (selectedCategory == "Semua") stockItems
-                        else stockItems.filter { it.category == selectedCategory }
+                    val filteredStock = remember(stockItems, selectedCategory, searchQuery) {
+                        stockItems.filter { item ->
+                            val matchesCategory = when (selectedCategory) {
+                                "Semua" -> true
+                                "Stok Kritis (ROP)" -> item.currentStock <= item.minStock
+                                else -> item.category == selectedCategory
+                            }
+                            val matchesSearch = searchQuery.isBlank() ||
+                                                item.name.contains(searchQuery, ignoreCase = true) ||
+                                                item.id.contains(searchQuery, ignoreCase = true) ||
+                                                item.category.contains(searchQuery, ignoreCase = true)
+                            matchesCategory && matchesSearch
+                        }
                     }
 
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(filteredStock, key = { it.id }) { item ->
-                            StockItemWarehouseCard(
-                                item = item,
-                                onAddInbound = { selectedItemForInbound = item },
-                                onOpname = { selectedItemForOpname = item }
-                            )
+                    if (filteredStock.isEmpty()) {
+                        WarehouseEmptyBox("Tidak ada item stok material yang sesuai kriteria.")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(filteredStock, key = { it.id }) { item ->
+                                StockItemWarehouseCard(
+                                    item = item,
+                                    onAddInbound = { selectedItemForInbound = item },
+                                    onOpname = { selectedItemForOpname = item }
+                                )
+                            }
                         }
                     }
                 }
@@ -347,6 +445,36 @@ fun WarehouseInventoryScreen(
                 }
             )
         }
+
+        if (showAddItemDialog) {
+            AddStockItemDialog(
+                onDismiss = { showAddItemDialog = false },
+                onConfirm = { sku, name, category, initialQty, minStock, unit ->
+                    showAddItemDialog = false
+                    viewModel.addNewStockItem(sku, name, category, initialQty, minStock, unit)
+                }
+            )
+        }
+
+        if (selectedTab == 1 && stockItems.isNotEmpty()) {
+            androidx.compose.material3.FloatingActionButton(
+                onClick = { selectedItemForInbound = stockItems.first() },
+                containerColor = FiberTeal,
+                contentColor = Color.White,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .padding(20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "+ Barang Masuk")
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("+ Barang Masuk", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+        }
     }
 }
 
@@ -371,15 +499,18 @@ fun WarehouseKpiBadge(title: String, value: String, color: Color, modifier: Modi
 @Composable
 fun WarehouseOrderCard(
     order: OrderEntity,
+    onStartFabrication: () -> Unit,
+    onFinishFabrication: () -> Unit,
     onProcessShipment: () -> Unit
 ) {
+    val isApproval = order.status == "Approval" || order.status == "APPROVED" || order.status == "DISETUJUI"
     val isPabrikasi = order.status == "Pabrikasi" || order.status == "FABRICATION" || order.status == "PROSES_PABRIKASI"
+    val isSiapKirim = order.status == "Siap Kirim"
     val isKirim = order.status == "Kirim" || order.status == "SHIPPING" || order.status == "Dalam Pengiriman"
     val isDiterima = order.status == "Diterima" || order.status == "RECEIVED" || order.status == "Selesai"
 
-    // Eligibility check for shipping
-    val isFullyPaid = (order.paymentScheme == "PEMBAYARAN_PENUH" && (order.dpPaymentStatus == "VERIFIED" || order.paymentStatus == "LUNAS")) ||
-                      (order.paymentScheme != "PEMBAYARAN_PENUH" && order.finalPaymentStatus == "VERIFIED")
+    val isDpVerified = order.dpPaymentStatus == "VERIFIED"
+    val isFinalVerified = (order.paymentScheme == "PEMBAYARAN_PENUH" && order.dpPaymentStatus == "VERIFIED") || order.finalPaymentStatus == "VERIFIED"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -395,14 +526,17 @@ fun WarehouseOrderCard(
             ) {
                 Text(text = order.id, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = FiberNavyPrimary)
 
-                // 2.B BADGE STATUS KELAYAKAN BAYAR
-                if (isFullyPaid) {
+                if (isFinalVerified) {
                     Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFFDCFCE7)) {
-                        Text(text = "Lunas / Siap Kirim", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = FiberGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                        Text(text = "Lunas Terverifikasi", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = FiberGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                } else if (isDpVerified) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFFE0F2FE)) {
+                        Text(text = "DP Terverifikasi", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = FiberNavyPrimary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                     }
                 } else {
                     Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFFFEF3C7)) {
-                        Text(text = "Menunggu Pelunasan Termin", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color(0xFFD97706), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                        Text(text = "Menunggu Verifikasi Pembayaran", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color(0xFFD97706), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                     }
                 }
             }
@@ -411,26 +545,61 @@ fun WarehouseOrderCard(
 
             Text(text = order.clientCompany, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = FiberNavyDark)
             Text(text = "Spesifikasi: ${order.productType} (${order.dimensionsSummary})", style = MaterialTheme.typography.bodySmall, color = Color(0xFF475569))
-            Text(text = "Tujuan: ${order.projectLocation}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            Text(text = "Jumlah Panel Modul: ${order.panelCount} Panel", style = MaterialTheme.typography.labelSmall, color = FiberTeal)
+            Text(text = "Tujuan Pengiriman: ${order.projectLocation}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
 
             if (order.notes.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(text = "Catatan Proyek: \"${order.notes}\"", style = MaterialTheme.typography.labelSmall, color = FiberTeal)
+                Text(text = "Catatan Teknis Proyek: \"${order.notes}\"", style = MaterialTheme.typography.labelSmall, color = FiberTeal)
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
             when {
-                isPabrikasi -> {
+                isApproval && isDpVerified -> {
                     Button(
-                        onClick = onProcessShipment,
+                        onClick = onStartFabrication,
                         modifier = Modifier.fillMaxWidth().height(44.dp),
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = FiberNavyPrimary)
+                        colors = ButtonDefaults.buttonColors(containerColor = FiberTeal)
+                    ) {
+                        Icon(Icons.Default.Engineering, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Tahap 1: Mulai Pabrikasi", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+
+                isPabrikasi -> {
+                    Button(
+                        onClick = onFinishFabrication,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = FiberAmber)
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Tahap 2: Selesai Pabrikasi (Siap Kirim)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+
+                isSiapKirim -> {
+                    Button(
+                        onClick = onProcessShipment,
+                        enabled = isFinalVerified,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FiberNavyPrimary,
+                            disabledContainerColor = Color(0xFFCBD5E1)
+                        )
                     ) {
                         Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Proses Pengiriman / Terbitkan Surat Jalan", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(
+                            text = if (isFinalVerified) "Tahap 3: Input Surat Jalan & Kirim" else "Kirim Terkunci (Menunggu Pelunasan)",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
                     }
                 }
 
@@ -464,7 +633,14 @@ fun StockItemWarehouseCard(
     onAddInbound: () -> Unit,
     onOpname: () -> Unit
 ) {
+    val isCritical = item.currentStock == 0.0 || item.currentStock < (item.minStock * 0.5)
     val isLow = item.currentStock <= item.minStock
+
+    val (statusLabel, statusColor, statusBg) = when {
+        isCritical -> Triple("Kritis", FiberRed, Color(0xFFFFEBEE))
+        isLow -> Triple("Menipis (ROP)", FiberAmber, Color(0xFFFEF3C7))
+        else -> Triple("Aman", FiberGreen, Color(0xFFDCFCE7))
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -485,12 +661,12 @@ fun StockItemWarehouseCard(
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (isLow) Color(0xFFFFEBEE) else Color(0xFFDCFCE7)
+                    color = statusBg
                 ) {
                     Text(
-                        text = if (isLow) "Kritis / ROP" else "Aman",
+                        text = statusLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isLow) FiberRed else FiberGreen,
+                        color = statusColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -805,5 +981,695 @@ fun StockOpnameScreen(
     viewModel: FibertechViewModel,
     modifier: Modifier = Modifier
 ) {
-    WarehouseInventoryScreen(viewModel = viewModel, modifier = modifier)
+    WarehouseStockScreen(viewModel = viewModel, modifier = modifier)
+}
+
+@Composable
+fun WarehouseFabricationScreen(
+    viewModel: FibertechViewModel,
+    modifier: Modifier = Modifier
+) {
+    val orders by viewModel.allOrders.collectAsState()
+    var selectedTab by remember { mutableStateOf(0) }
+
+    val siapPabrikasiOrders = remember(orders) {
+        orders.filter {
+            it.status.equals("Approval", ignoreCase = true) ||
+            it.status.equals("APPROVED", ignoreCase = true) ||
+            it.status.equals("DISETUJUI", ignoreCase = true) ||
+            it.status.equals("WAITING_APPROVAL", ignoreCase = true)
+        }
+    }
+
+    val dalamPabrikasiOrders = remember(orders) {
+        orders.filter {
+            it.status.equals("Pabrikasi", ignoreCase = true) ||
+            it.status.equals("FABRICATION", ignoreCase = true) ||
+            it.status.equals("PROSES_PABRIKASI", ignoreCase = true)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFFF8FAFC))
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = FiberNavyDark,
+            shadowElevation = 4.dp
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                IconButton(
+                    onClick = { viewModel.navigateTo(AppScreen.MainDashboard) },
+                    modifier = Modifier.background(Color.White.copy(alpha = 0.15f), CircleShape)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Antrean Pabrikasi & Produksi",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Manajemen Lini Produksi Pabrikasi Tangki FRP",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FiberCyan
+                    )
+                }
+            }
+        }
+
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = Color.White,
+            contentColor = FiberNavyPrimary
+        ) {
+            Tab(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                text = { Text("Siap Pabrikasi (${siapPabrikasiOrders.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            )
+            Tab(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                text = { Text("Dalam Pabrikasi (${dalamPabrikasiOrders.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            )
+        }
+
+        val activeList = if (selectedTab == 0) siapPabrikasiOrders else dalamPabrikasiOrders
+
+        if (activeList.isEmpty()) {
+            WarehouseEmptyBox(
+                if (selectedTab == 0) "Tidak ada pesanan siap pabrikasi (DP terverifikasi) saat ini."
+                else "Tidak ada pesanan yang sedang dalam lini pabrikasi."
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(activeList, key = { it.id }) { order ->
+                    WarehouseOrderCard(
+                        order = order,
+                        onStartFabrication = { viewModel.startFabrication(order.id) },
+                        onFinishFabrication = { viewModel.finishFabrication(order.id) },
+                        onProcessShipment = { }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WarehouseShippingScreen(
+    viewModel: FibertechViewModel,
+    modifier: Modifier = Modifier
+) {
+    val orders by viewModel.allOrders.collectAsState()
+    var selectedTab by remember { mutableStateOf(0) }
+    var selectedOrderForShipping by remember { mutableStateOf<OrderEntity?>(null) }
+
+    val siapKirimOrders = remember(orders) {
+        orders.filter { it.status.equals("Siap Kirim", ignoreCase = true) }
+    }
+
+    val dalamPengirimanOrders = remember(orders) {
+        orders.filter {
+            it.status.equals("Kirim", ignoreCase = true) ||
+            it.status.equals("SHIPPING", ignoreCase = true) ||
+            it.status.equals("Dalam Pengiriman", ignoreCase = true)
+        }
+    }
+
+    val selesaiOrders = remember(orders) {
+        orders.filter {
+            it.status.equals("Diterima", ignoreCase = true) ||
+            it.status.equals("RECEIVED", ignoreCase = true) ||
+            it.status.equals("Selesai", ignoreCase = true) ||
+            it.status.equals("COMPLETED", ignoreCase = true)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFFF8FAFC))
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = FiberNavyDark,
+            shadowElevation = 4.dp
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                IconButton(
+                    onClick = { viewModel.navigateTo(AppScreen.MainDashboard) },
+                    modifier = Modifier.background(Color.White.copy(alpha = 0.15f), CircleShape)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Pengiriman & Logistik Proyek",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Penerbitan Surat Jalan Armada & Pelacakan BAST",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FiberCyan
+                    )
+                }
+            }
+        }
+
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = Color.White,
+            contentColor = FiberNavyPrimary
+        ) {
+            Tab(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                text = { Text("Siap Kirim (${siapKirimOrders.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            )
+            Tab(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                text = { Text("Dikirim (${dalamPengirimanOrders.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            )
+            Tab(
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                text = { Text("Diterima (BAST) (${selesaiOrders.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            )
+        }
+
+        val activeList = when (selectedTab) {
+            0 -> siapKirimOrders
+            1 -> dalamPengirimanOrders
+            else -> selesaiOrders
+        }
+
+        if (activeList.isEmpty()) {
+            WarehouseEmptyBox(
+                when (selectedTab) {
+                    0 -> "Tidak ada pesanan siap kirim saat ini."
+                    1 -> "Tidak ada pesanan yang sedang dalam perjalanan ekspedisi."
+                    else -> "Belum ada pesanan yang telah diselesaikan (BAST)."
+                }
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(activeList, key = { it.id }) { order ->
+                    WarehouseOrderCard(
+                        order = order,
+                        onStartFabrication = { },
+                        onFinishFabrication = { },
+                        onProcessShipment = { selectedOrderForShipping = order }
+                    )
+                }
+            }
+        }
+
+        selectedOrderForShipping?.let { order ->
+            DispatchSuratJalanDialog(
+                order = order,
+                onDismiss = { selectedOrderForShipping = null },
+                onConfirmShipment = { suratJalan, armada, sopir, catatan ->
+                    selectedOrderForShipping = null
+                    viewModel.shipOrderWithSuratJalan(order.id, suratJalan, armada, sopir, catatan) {}
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun WarehouseStockScreen(
+    viewModel: FibertechViewModel,
+    initialFilter: String = "ALL",
+    modifier: Modifier = Modifier
+) {
+    val stockItems by viewModel.allStockItems.collectAsState()
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(if (initialFilter == "ROP") "Stok Kritis (ROP)" else "Semua") }
+    val categories = listOf("Semua", "Stok Kritis (ROP)", "Bahan Baku FRP", "Panel & Aksesoris", "Produk Jadi")
+
+    var selectedItemForInbound by remember { mutableStateOf<StockItemEntity?>(null) }
+    var selectedItemForOpname by remember { mutableStateOf<StockItemEntity?>(null) }
+    var showAddItemDialog by remember { mutableStateOf(false) }
+
+    val filteredStock = remember(stockItems, selectedCategory, searchQuery) {
+        stockItems.filter { item ->
+            val matchesCategory = when (selectedCategory) {
+                "Semua" -> true
+                "Stok Kritis (ROP)" -> item.currentStock <= item.minStock
+                else -> item.category == selectedCategory
+            }
+            val matchesSearch = searchQuery.isBlank() ||
+                                item.name.contains(searchQuery, ignoreCase = true) ||
+                                item.id.contains(searchQuery, ignoreCase = true) ||
+                                item.category.contains(searchQuery, ignoreCase = true)
+            matchesCategory && matchesSearch
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFFF8FAFC))
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = FiberNavyDark,
+            shadowElevation = 4.dp
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { viewModel.navigateTo(AppScreen.MainDashboard) },
+                        modifier = Modifier.background(Color.White.copy(alpha = 0.15f), CircleShape)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Stok Material & Stock Opname",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Gudang Utama Plant PT Mandiri Utama Fibertech",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = FiberCyan
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = { showAddItemDialog = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = FiberTeal),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("+ Item", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Column(modifier = Modifier.padding(16.dp)) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Cari material / SKU...", fontSize = 12.sp, color = Color.Gray) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White
+                )
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(categories) { cat ->
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = { selectedCategory = cat },
+                        label = { Text(cat, fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = FiberTeal,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+            }
+        }
+
+        if (filteredStock.isEmpty()) {
+            WarehouseEmptyBox("Tidak ada item stok material yang sesuai kriteria.")
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(filteredStock, key = { it.id }) { item ->
+                    StockItemWarehouseCard(
+                        item = item,
+                        onAddInbound = { selectedItemForInbound = item },
+                        onOpname = { selectedItemForOpname = item }
+                    )
+                }
+                item { Spacer(modifier = Modifier.height(30.dp)) }
+            }
+        }
+
+        if (showAddItemDialog) {
+            AddStockItemDialog(
+                onDismiss = { showAddItemDialog = false },
+                onConfirm = { sku, name, category, initialQty, minStock, unit ->
+                    showAddItemDialog = false
+                    viewModel.addNewStockItem(sku, name, category, initialQty, minStock, unit)
+                }
+            )
+        }
+
+        selectedItemForInbound?.let { item ->
+            InboundProductionDialog(
+                item = item,
+                onDismiss = { selectedItemForInbound = null },
+                onConfirm = { qty, notes ->
+                    selectedItemForInbound = null
+                    viewModel.recordStock(item.id, "MASUK", qty, "Hasil Produksi Pabrik", notes)
+                }
+            )
+        }
+
+        selectedItemForOpname?.let { item ->
+            StockOpnameDialog(
+                item = item,
+                onDismiss = { selectedItemForOpname = null },
+                onConfirm = { physical, reason ->
+                    selectedItemForOpname = null
+                    viewModel.submitStockOpname(item.id, physical, reason)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun WarehouseMutationScreen(
+    viewModel: FibertechViewModel,
+    modifier: Modifier = Modifier
+) {
+    val stockLogs by viewModel.recentStockLogs.collectAsState()
+    val stockItems by viewModel.allStockItems.collectAsState()
+    var selectedMutationFilter by remember { mutableStateOf("Semua") }
+    val mutationFilters = listOf("Semua", "MASUK", "KELUAR", "OPNAME")
+
+    var showInboundDialog by remember { mutableStateOf(false) }
+    var selectedItemForInbound by remember { mutableStateOf<StockItemEntity?>(null) }
+
+    val filteredLogs = remember(stockLogs, selectedMutationFilter) {
+        if (selectedMutationFilter == "Semua") stockLogs
+        else stockLogs.filter { it.type.contains(selectedMutationFilter, ignoreCase = true) }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFFF8FAFC))
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = FiberNavyDark,
+            shadowElevation = 4.dp
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                IconButton(
+                    onClick = { viewModel.navigateTo(AppScreen.MainDashboard) },
+                    modifier = Modifier.background(Color.White.copy(alpha = 0.15f), CircleShape)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Mutasi Barang Masuk & Keluar",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Jejak Audit Mutasi Material & Produk FRP",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FiberCyan
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = {
+                    if (stockItems.isNotEmpty()) {
+                        selectedItemForInbound = stockItems.first()
+                    } else {
+                        showInboundDialog = true
+                    }
+                },
+                modifier = Modifier.weight(1f).height(44.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FiberTeal),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("+ Barang Masuk (IN)", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            }
+
+            Button(
+                onClick = {
+                    if (stockItems.isNotEmpty()) {
+                        selectedItemForInbound = stockItems.first()
+                    }
+                },
+                modifier = Modifier.weight(1f).height(44.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = FiberAmber),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Default.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("- Barang Keluar (OUT)", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            }
+        }
+
+        LazyRow(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(mutationFilters) { filter ->
+                FilterChip(
+                    selected = selectedMutationFilter == filter,
+                    onClick = { selectedMutationFilter = filter },
+                    label = { Text(filter, fontSize = 12.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = FiberNavyPrimary,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+
+        if (filteredLogs.isEmpty()) {
+            WarehouseEmptyBox("Belum ada catatan mutasi gudang.")
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(filteredLogs, key = { it.id }) { log ->
+                    InventoryMutationCardItem(log = log)
+                }
+                item { Spacer(modifier = Modifier.height(30.dp)) }
+            }
+        }
+
+        selectedItemForInbound?.let { item ->
+            InboundProductionDialog(
+                item = item,
+                onDismiss = { selectedItemForInbound = null },
+                onConfirm = { qty, notes ->
+                    selectedItemForInbound = null
+                    viewModel.recordStock(item.id, "MASUK", qty, "Pemasokan Supplier / Pabrik", notes)
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddStockItemDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (sku: String, name: String, category: String, initialQty: Double, minStock: Double, unit: String) -> Unit
+) {
+    var sku by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Bahan Baku FRP") }
+    var initialQtyStr by remember { mutableStateOf("10.0") }
+    var minStockStr by remember { mutableStateOf("5.0") }
+    var unit by remember { mutableStateOf("Unit") }
+
+    var expandedCategory by remember { mutableStateOf(false) }
+    val categories = listOf("Bahan Baku FRP", "Panel & Aksesoris", "Produk Jadi", "Bahan Baku Kimia", "Serat Fiberglass", "Rangka & Baut")
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("+ Tambah Item Stok Material Baru", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = FiberNavyDark) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = sku,
+                    onValueChange = { sku = it },
+                    label = { Text("Kode SKU / Material ID") },
+                    placeholder = { Text("Contoh: SMC-1X1") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nama Material / Produk *") },
+                    placeholder = { Text("Contoh: Panel SMC 1m x 1m") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                ExposedDropdownMenuBox(
+                    expanded = expandedCategory,
+                    onExpandedChange = { expandedCategory = !expandedCategory }
+                ) {
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Kategori Material *") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategory) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = expandedCategory,
+                        onDismissRequest = { expandedCategory = false }
+                    ) {
+                        categories.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text(cat) },
+                                onClick = {
+                                    category = cat
+                                    expandedCategory = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = initialQtyStr,
+                        onValueChange = { initialQtyStr = it },
+                        label = { Text("Stok Awal") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        singleLine = true
+                    )
+
+                    OutlinedTextField(
+                        value = minStockStr,
+                        onValueChange = { minStockStr = it },
+                        label = { Text("Batas Min (ROP)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        singleLine = true
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = unit,
+                    onValueChange = { unit = it },
+                    label = { Text("Satuan (Unit/Lembar/Kg/Drum/Roll)") },
+                    placeholder = { Text("Lembar") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (name.isBlank()) return@Button
+                    val qty = initialQtyStr.toDoubleOrNull() ?: 0.0
+                    val min = minStockStr.toDoubleOrNull() ?: 5.0
+                    onConfirm(sku, name, category, qty, min, unit)
+                },
+                enabled = name.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = FiberTeal),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Simpan Item Stok Baru", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) { Text("Batal") }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(16.dp)
+    )
 }

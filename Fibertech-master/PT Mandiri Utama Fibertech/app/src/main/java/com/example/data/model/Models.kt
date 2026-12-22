@@ -41,7 +41,10 @@ data class TankCalculationResult(
             width: Double,
             height: Double,
             targetRegion: String = "Jabodetabek & Jawa Barat",
-            projectAddress: String = ""
+            projectAddress: String = "",
+            panelUnitRate: Long = 1_450_000L,
+            frameRatePerM3: Long = 480_000L,
+            laborRatePerPanel: Long = 185_000L
         ): TankCalculationResult {
             val volumeM3 = length * width * height
             val volumeLiters = (volumeM3 * 1000).toLong()
@@ -56,11 +59,9 @@ data class TankCalculationResult(
             val sidePanels = 2 * (lPanels * hPanels) + 2 * (wPanels * hPanels)
             val totalPanels = bottomPanels + roofPanels + sidePanels
             
-            // Pricing standard PT Mandiri Utama Fibertech
-            val panelUnitRate = 1_450_000L
             val panelCost = totalPanels * panelUnitRate
-            val frameCost = (volumeM3 * 480_000).toLong()
-            val laborCost = (totalPanels * 185_000L)
+            val frameCost = (volumeM3 * frameRatePerM3).toLong()
+            val laborCost = (totalPanels * laborRatePerPanel)
             val estimatedTotal = panelCost + frameCost + laborCost
 
             val estimatedShippingFee = when {
@@ -129,6 +130,7 @@ data class SupportTicket(
 data class TicketMessage(
     @com.google.firebase.firestore.DocumentId val id: String = "",
     @get:com.google.firebase.firestore.PropertyName("sender_id") @set:com.google.firebase.firestore.PropertyName("sender_id") var sender_id: String = "",
+    @get:com.google.firebase.firestore.PropertyName("sender_name") @set:com.google.firebase.firestore.PropertyName("sender_name") var sender_name: String = "",
     @get:com.google.firebase.firestore.PropertyName("sender_role") @set:com.google.firebase.firestore.PropertyName("sender_role") var sender_role: String = "client",
     @get:com.google.firebase.firestore.PropertyName("text") @set:com.google.firebase.firestore.PropertyName("text") var text: String = "",
     @get:com.google.firebase.firestore.PropertyName("attachment_url") @set:com.google.firebase.firestore.PropertyName("attachment_url") var attachment_url: String = "",
@@ -138,9 +140,15 @@ data class TicketMessage(
 data class AuditLog(
     @com.google.firebase.firestore.DocumentId val id: String = "",
     @get:com.google.firebase.firestore.PropertyName("action") @set:com.google.firebase.firestore.PropertyName("action") var action: String = "",
+    @get:com.google.firebase.firestore.PropertyName("action_type") @set:com.google.firebase.firestore.PropertyName("action_type") var action_type: String = "",
+    @get:com.google.firebase.firestore.PropertyName("actor_id") @set:com.google.firebase.firestore.PropertyName("actor_id") var actor_id: String = "",
+    @get:com.google.firebase.firestore.PropertyName("actor_role") @set:com.google.firebase.firestore.PropertyName("actor_role") var actor_role: String = "manager",
     @get:com.google.firebase.firestore.PropertyName("operator_name") @set:com.google.firebase.firestore.PropertyName("operator_name") var operator_name: String = "",
     @get:com.google.firebase.firestore.PropertyName("operator_role") @set:com.google.firebase.firestore.PropertyName("operator_role") var operator_role: String = "MANAGER",
     @get:com.google.firebase.firestore.PropertyName("details") @set:com.google.firebase.firestore.PropertyName("details") var details: String = "",
+    @get:com.google.firebase.firestore.PropertyName("description") @set:com.google.firebase.firestore.PropertyName("description") var description: String = "",
     @get:com.google.firebase.firestore.PropertyName("reference_id") @set:com.google.firebase.firestore.PropertyName("reference_id") var reference_id: String = "",
-    @com.google.firebase.firestore.ServerTimestamp @get:com.google.firebase.firestore.PropertyName("timestamp") @set:com.google.firebase.firestore.PropertyName("timestamp") var timestamp: java.util.Date? = null
+    @get:com.google.firebase.firestore.PropertyName("target_id") @set:com.google.firebase.firestore.PropertyName("target_id") var target_id: String = "",
+    @com.google.firebase.firestore.ServerTimestamp @get:com.google.firebase.firestore.PropertyName("timestamp") @set:com.google.firebase.firestore.PropertyName("timestamp") var timestamp: java.util.Date? = null,
+    @com.google.firebase.firestore.ServerTimestamp @get:com.google.firebase.firestore.PropertyName("created_at") @set:com.google.firebase.firestore.PropertyName("created_at") var created_at: java.util.Date? = null
 )

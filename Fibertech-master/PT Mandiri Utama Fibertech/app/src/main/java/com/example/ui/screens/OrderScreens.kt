@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.RateReview
@@ -844,8 +845,9 @@ fun InvoiceScreen(
     val cap = customCapacityStr.toLongOrNull() ?: 1000L
     val unitP = customUnitPriceStr.toLongOrNull() ?: 0L
     val totalP = unitP * qty
+    val ppnP = (totalP * 0.11).toLong()
     val shipping = 500000L
-    val grand = totalP + shipping
+    val grand = totalP + ppnP + shipping
     val customTerbilang = com.example.util.TerbilangHelper.toWords(grand)
 
     val activeInvoice = if (isTemplateMode && customItemName.isNotBlank()) {
@@ -1230,17 +1232,17 @@ fun OfficialInvoiceDocumentFull(
                         .background(Color(0xFFF1F5F9)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("No.", fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp).padding(vertical = 8.dp), textAlign = TextAlign.Center)
+                    Text("No.", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(26.dp).padding(vertical = 8.dp), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
-                    Text("NAMA BARANG", fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(2.5f).padding(horizontal = 6.dp, vertical = 8.dp), textAlign = TextAlign.Center)
+                    Text("NAMA BARANG", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.8f).padding(horizontal = 4.dp, vertical = 8.dp), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
-                    Text("KAP/L", fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(vertical = 8.dp), textAlign = TextAlign.Center)
+                    Text("KAPTL", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.2f).padding(vertical = 8.dp), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
-                    Text("QTY", fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.6f).padding(vertical = 8.dp), textAlign = TextAlign.Center)
+                    Text("QTY", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.5f).padding(vertical = 8.dp), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
-                    Text("HARGA@", fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.6f).padding(horizontal = 4.dp, vertical = 8.dp), textAlign = TextAlign.Center)
+                    Text("HARGA@", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.8f).padding(horizontal = 4.dp, vertical = 8.dp), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
-                    Text("JUMLAH", fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.8f).padding(horizontal = 4.dp, vertical = 8.dp), textAlign = TextAlign.Center)
+                    Text("JUMLAH", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(2.0f).padding(horizontal = 4.dp, vertical = 8.dp), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                 }
 
                 HorizontalDivider(color = Color.Black, thickness = 1.dp)
@@ -1251,19 +1253,19 @@ fun OfficialInvoiceDocumentFull(
                         .height(IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("1.", fontSize = 11.sp, modifier = Modifier.width(30.dp).padding(vertical = 12.dp), textAlign = TextAlign.Center)
+                    Text("1.", fontSize = 10.sp, modifier = Modifier.width(26.dp).padding(vertical = 10.dp), textAlign = TextAlign.Center)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
-                    Text(invoice.productName, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(2.5f).padding(horizontal = 6.dp, vertical = 12.dp), color = FiberNavyDark)
+                    Text(invoice.productName, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.8f).padding(horizontal = 4.dp, vertical = 10.dp), color = FiberNavyDark)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
-                    Text("${invoice.capacityLiters}", fontSize = 11.sp, modifier = Modifier.weight(1f).padding(vertical = 12.dp), textAlign = TextAlign.Center)
+                    Text("${FibertechRepository.formatRupiah(invoice.capacityLiters)} L", fontSize = 10.sp, modifier = Modifier.weight(1.2f).padding(vertical = 10.dp), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
-                    Text("${invoice.quantity}", fontSize = 11.sp, modifier = Modifier.weight(0.6f).padding(vertical = 12.dp), textAlign = TextAlign.Center)
+                    Text("${invoice.quantity}", fontSize = 10.sp, modifier = Modifier.weight(0.5f).padding(vertical = 10.dp), textAlign = TextAlign.Center)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
                     // HARGA@ without "Rp" prefix
-                    Text(FibertechRepository.formatRupiah(invoice.unitPrice), fontSize = 11.sp, modifier = Modifier.weight(1.6f).padding(end = 6.dp, top = 12.dp, bottom = 12.dp), textAlign = TextAlign.End)
+                    Text(FibertechRepository.formatRupiah(invoice.unitPrice), fontSize = 10.sp, modifier = Modifier.weight(1.8f).padding(end = 4.dp, top = 10.dp, bottom = 10.dp), textAlign = TextAlign.End, maxLines = 1, softWrap = false)
                     Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
                     // JUMLAH with "Rp " prefix
-                    Text("Rp ${FibertechRepository.formatRupiah(invoice.totalPrice)}", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1.8f).padding(end = 6.dp, top = 12.dp, bottom = 12.dp), textAlign = TextAlign.End, color = FiberNavyPrimary)
+                    Text("Rp ${FibertechRepository.formatRupiah(invoice.totalPrice)}", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(2.0f).padding(end = 4.dp, top = 10.dp, bottom = 10.dp), textAlign = TextAlign.End, color = FiberNavyPrimary, maxLines = 1, softWrap = false)
                 }
 
                 Spacer(modifier = Modifier.height(30.dp))
@@ -1718,6 +1720,7 @@ fun OrderDetailScreen(
     orderId: String,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val orders by viewModel.allOrders.collectAsState()
     val order = orders.find { it.id == orderId } ?: orders.firstOrNull()
 
@@ -1732,28 +1735,61 @@ fun OrderDetailScreen(
     ) {
         if (order == null) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "Pesanan $orderId tidak ditemukan.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.PostAdd, contentDescription = null, tint = FiberTeal, modifier = Modifier.size(48.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Belum Ada Pengajuan Pesanan (PO)",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = FiberNavyDark,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Belum ada pengajuan pesanan (PO). Buat penawaran melalui Kalkulator atau Katalog.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = { viewModel.navigateTo(AppScreen.TankCalculator) },
+                        colors = ButtonDefaults.buttonColors(containerColor = FiberNavyPrimary),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Buka Kalkulator Estimasi", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         } else {
             val isDraftOrReview = order.status == "DRAFT" || order.status == "Draf" || order.status == "PENDING_REVIEW" || order.status == "Review"
             val isApprovalPhase = order.status == "WAITING_APPROVAL" || order.status == "DISETUJUI" || order.status == "APPROVED" || order.status == "Approval"
             val isFabricationPhase = (order.status == "FABRICATION" || order.status == "PROSES_PABRIKASI" || order.status == "Pabrikasi")
             val isShipping = order.status == "SHIPPING" || order.status == "Dalam Pengiriman" || order.status == "Kirim"
+            val isDiterima = order.status == "Diterima" || order.status == "RECEIVED"
 
-            val isNeedsDpUpload = isApprovalPhase && (order.paymentStatus == "BELUM_BAYAR" || order.paymentStatus == "UNPAID")
-            val isNeedsFinalUpload = isFabricationPhase && order.paymentStatus != "LUNAS" && order.paymentStatus != "VERIFIED" && order.paymentStatus != "MENUNGGU_VERIFIKASI" && order.paymentStatus != "WAITING_VERIFICATION"
-            
-            val isWaitingDpVerification = isApprovalPhase && (order.paymentStatus == "MENUNGGU_VERIFIKASI" || order.paymentStatus == "WAITING_VERIFICATION")
-            val isWaitingFinalVerification = isFabricationPhase && (order.paymentStatus == "MENUNGGU_VERIFIKASI" || order.paymentStatus == "WAITING_VERIFICATION")
+            val isCash100 = order.paymentScheme.contains("CASH", ignoreCase = true) ||
+                            order.paymentScheme.contains("PEMBAYARAN_PENUH", ignoreCase = true) ||
+                            order.finalPaymentAmount <= 0L
 
-            val hasBottomButton = isShipping || isNeedsDpUpload || isNeedsFinalUpload
+            val currentUser by viewModel.currentUser.collectAsState()
+            val rawRole = currentUser?.role ?: "SALES"
+            val isManager = rawRole.equals("manager", ignoreCase = true) || rawRole.equals("manajer", ignoreCase = true)
+            val isWarehouse = rawRole.equals("gudang", ignoreCase = true) || rawRole.equals("warehouse", ignoreCase = true)
+            val isClient = !isManager && !isWarehouse
+
+            val isWaitingDpVerification = order.dpPaymentStatus == "WAITING_VERIFICATION" || (isApprovalPhase && (order.paymentStatus == "MENUNGGU_VERIFIKASI" || order.paymentStatus == "WAITING_VERIFICATION"))
+            val isWaitingFinalVerification = order.finalPaymentStatus == "WAITING_VERIFICATION" || (isFabricationPhase && (order.paymentStatus == "MENUNGGU_VERIFIKASI" || order.paymentStatus == "WAITING_VERIFICATION"))
+
+            val isNeedsDpUpload = isApprovalPhase && !isWaitingDpVerification && (order.dpPaymentStatus == "UNPAID" || order.dpPaymentStatus == "REJECTED" || order.paymentStatus == "BELUM_BAYAR" || order.paymentStatus == "UNPAID")
+            val isNeedsFinalUpload = (isFabricationPhase || isShipping) && !isWaitingFinalVerification && order.paymentScheme != "PEMBAYARAN_PENUH" && order.finalPaymentStatus != "VERIFIED" && (order.finalPaymentStatus == "UNPAID" || order.finalPaymentStatus == "REJECTED")
+
+            val hasBottomButton = isClient && (isShipping || isNeedsDpUpload || isNeedsFinalUpload || isWaitingDpVerification || isWaitingFinalVerification || isDiterima)
 
             Column(
                 modifier = Modifier
@@ -1914,14 +1950,14 @@ fun OrderDetailScreen(
                                 }
 
                                 val (payColor, payBg, payText) = when {
-                                    isApprovalPhase && (order.dpPaymentStatus == "UNPAID" || order.paymentStatus == "BELUM_BAYAR") -> Triple(FiberRed, Color(0xFFFFEBEE), "Menunggu Pembayaran DP")
-                                    isApprovalPhase && (order.dpPaymentStatus == "WAITING_VERIFICATION" || order.paymentStatus == "MENUNGGU_VERIFIKASI") -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), "Menunggu Verifikasi Admin")
-                                    isApprovalPhase && (order.dpPaymentStatus == "VERIFIED" || order.paymentStatus == "LUNAS") -> Triple(FiberGreen, Color(0xFFDCFCE7), "DP Terverifikasi")
+                                    isApprovalPhase && (order.dpPaymentStatus == "UNPAID" || order.paymentStatus == "BELUM_BAYAR") -> Triple(FiberRed, Color(0xFFFFEBEE), if (isCash100) "Menunggu Pembayaran (100%)" else "Menunggu Pembayaran DP")
+                                    isApprovalPhase && (order.dpPaymentStatus == "WAITING_VERIFICATION" || order.paymentStatus == "MENUNGGU_VERIFIKASI") -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), "Menunggu Verifikasi Manajer")
+                                    isApprovalPhase && (order.dpPaymentStatus == "VERIFIED" || order.paymentStatus == "LUNAS") -> Triple(FiberGreen, Color(0xFFDCFCE7), if (isCash100) "Lunas Terverifikasi" else "DP Terverifikasi")
                                     isFabricationPhase && order.finalPaymentStatus == "UNPAID" -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), "Menunggu Pelunasan (50%)")
-                                    isFabricationPhase && order.finalPaymentStatus == "WAITING_VERIFICATION" -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), "Menunggu Verifikasi Admin")
+                                    isFabricationPhase && order.finalPaymentStatus == "WAITING_VERIFICATION" -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), "Menunggu Verifikasi Manajer")
                                     isFabricationPhase && order.finalPaymentStatus == "VERIFIED" -> Triple(FiberGreen, Color(0xFFDCFCE7), "Pelunasan Terverifikasi")
                                     order.paymentStatus == "LUNAS" || order.paymentStatus == "VERIFIED" -> Triple(FiberGreen, Color(0xFFDCFCE7), "Lunas (Terverifikasi)")
-                                    order.paymentStatus == "MENUNGGU_VERIFIKASI" || order.paymentStatus == "WAITING_VERIFICATION" -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), "Menunggu Verifikasi Admin")
+                                    order.paymentStatus == "MENUNGGU_VERIFIKASI" || order.paymentStatus == "WAITING_VERIFICATION" -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), "Menunggu Verifikasi Manajer")
                                     else -> Triple(FiberRed, Color(0xFFFFEBEE), "Belum Bayar")
                                 }
                                 Surface(
@@ -1942,14 +1978,15 @@ fun OrderDetailScreen(
                             HorizontalDivider(color = Color(0xFFF1F5F9))
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            val schemeTitle = if (order.paymentScheme == "PEMBAYARAN_PENUH") "Pembayaran Penuh / Cash 100%" else "Termin (DP 50% & Pelunasan 50%)"
+                            val schemeTitle = if (isCash100) "Pembayaran Penuh / Cash 100%" else "Termin (DP 50% & Pelunasan 50%)"
                             DetailRow("Skema Pembayaran", schemeTitle)
 
-                            val dpVal = if (order.dpAmount > 0) order.dpAmount else if (order.paymentScheme == "PEMBAYARAN_PENUH") order.totalPrice else (order.totalPrice / 2)
-                            val finalVal = if (order.paymentScheme == "PEMBAYARAN_PENUH") 0L else (order.totalPrice - dpVal)
-
-                            DetailRow("Nominal DP (50%)", "Rp ${FibertechRepository.formatRupiah(dpVal)}")
-                            if (order.paymentScheme != "PEMBAYARAN_PENUH") {
+                            if (isCash100) {
+                                DetailRow("Nominal Pembayaran (100%)", "Rp ${FibertechRepository.formatRupiah(order.totalPrice)}")
+                            } else {
+                                val dpVal = if (order.dpAmount > 0) order.dpAmount else (order.totalPrice / 2)
+                                val finalVal = order.totalPrice - dpVal
+                                DetailRow("Nominal DP (50%)", "Rp ${FibertechRepository.formatRupiah(dpVal)}")
                                 DetailRow("Nominal Pelunasan (50%)", "Rp ${FibertechRepository.formatRupiah(finalVal)}")
                             }
 
@@ -2008,57 +2045,85 @@ fun OrderDetailScreen(
                             DetailRow("Catatan Admin / Status Lapangan", order.trackingLocation ?: "Dalam Penanganan Pabrik", icon = Icons.Default.TrackChanges)
                             DetailRow("Catatan Spesifikasi", order.notes.ifBlank { "-" }, icon = Icons.Default.Description)
 
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFE2E8F0))
+                            if (!isWarehouse) {
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFE2E8F0))
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Calculate, contentDescription = null, tint = FiberNavyPrimary, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Rincian Transaksi B2B",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = FiberNavyDark
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Calculate, contentDescription = null, tint = FiberNavyPrimary, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Rincian Transaksi B2B",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = FiberNavyDark
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+                                HorizontalDivider(color = Color(0xFFF1F5F9))
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                DetailRow("Harga Dasar Pabrikasi + Logistik", "Rp ${FibertechRepository.formatRupiah(order.basePrice)}")
+                                DetailRow("Diskon Kontrak B2B", "- Rp ${FibertechRepository.formatRupiah(order.requestedDiscount)}")
+                                DetailRow("PPN (11%)", "+ Rp ${FibertechRepository.formatRupiah(order.taxAmount)}")
+
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFE2E8F0))
+
+                                DetailRow("Total Nilai PO Inc. PPN", "Rp ${FibertechRepository.formatRupiah(order.totalPrice)}", isBold = true)
                             }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = Color(0xFFF1F5F9))
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            DetailRow("Harga Dasar Pabrikasi + Logistik", "Rp ${FibertechRepository.formatRupiah(order.basePrice)}")
-                            DetailRow("Diskon Kontrak B2B", "- Rp ${FibertechRepository.formatRupiah(order.requestedDiscount)}")
-                            DetailRow("PPN (11%)", "+ Rp ${FibertechRepository.formatRupiah(order.taxAmount)}")
-
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFE2E8F0))
-
-                            DetailRow("Total Nilai PO Inc. PPN", "Rp ${FibertechRepository.formatRupiah(order.totalPrice)}", isBold = true)
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    if (!isWarehouse) {
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.navigateTo(AppScreen.InvoiceView(order.id)) },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = FiberTeal, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Draft PO", color = FiberTeal, fontWeight = FontWeight.Bold)
-                        }
+                            OutlinedButton(
+                                onClick = { viewModel.navigateTo(AppScreen.InvoiceView(order.id)) },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = FiberTeal, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Pratinjau", color = FiberTeal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
 
-                        Button(
-                            onClick = { viewModel.navigateTo(AppScreen.SupportTickets(order.id)) },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = FiberNavyPrimary)
-                        ) {
-                            Icon(Icons.Default.SupportAgent, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Konsultasi CS", color = Color.White, fontWeight = FontWeight.Bold)
+                            Button(
+                                onClick = { com.example.util.PdfGenerator.generateAndOpenOrderPdf(context, order) },
+                                modifier = Modifier.weight(1.2f).height(48.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = FiberTeal)
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Unduh PDF", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+
+                            if (isClient) {
+                                Button(
+                                    onClick = { viewModel.navigateTo(AppScreen.SupportTickets(order.id)) },
+                                    modifier = Modifier.weight(1f).height(48.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FiberNavyPrimary)
+                                ) {
+                                    Icon(Icons.Default.SupportAgent, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("CS Helpdesk", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                }
+                            } else if (isManager && (isDraftOrReview || isWaitingDpVerification || isWaitingFinalVerification)) {
+                                Button(
+                                    onClick = { viewModel.navigateTo(AppScreen.ManagerApprovals) },
+                                    modifier = Modifier.weight(1.2f).height(48.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FiberAmber)
+                                ) {
+                                    Icon(Icons.Default.AssignmentTurnedIn, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Portal Approval", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                }
+                            }
                         }
                     }
                 }
@@ -2075,6 +2140,50 @@ fun OrderDetailScreen(
                 ) {
                     Box(modifier = Modifier.padding(16.dp)) {
                         when {
+                            isWaitingDpVerification -> {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFFFEF3C7),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(20.dp))
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = "Bukti DP telah dikirim, menunggu verifikasi Manajer",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = Color(0xFF78350F)
+                                        )
+                                    }
+                                }
+                            }
+
+                            isWaitingFinalVerification -> {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFFFEF3C7),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(20.dp))
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = "Bukti Pelunasan telah dikirim, menunggu verifikasi Manajer",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = Color(0xFF78350F)
+                                        )
+                                    }
+                                }
+                            }
+
                             isNeedsDpUpload -> {
                                 val buttonLabel = if (order.paymentScheme == "PEMBAYARAN_PENUH") "Konfirmasi Pembayaran 100%" else "Konfirmasi Pembayaran DP"
                                 Button(
@@ -2135,9 +2244,60 @@ fun OrderDetailScreen(
                                     Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Konfirmasi Terima Barang",
+                                        text = "Konfirmasi Terima Barang (BAST)",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = Color.White
+                                    )
+                                }
+                            }
+
+                            isDiterima -> {
+                                Button(
+                                    onClick = { viewModel.completeOrder(order.id) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .testTag("complete_order_button"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FiberGreen),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Selesaikan Pesanan",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
+                            }
+
+                            isFabricationPhase && isWarehouse -> {
+                                var showDispatchDialog by remember { mutableStateOf(false) }
+                                Button(
+                                    onClick = { showDispatchDialog = true },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .testTag("dispatch_shipment_button"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FiberNavyPrimary),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Proses Pengiriman / Surat Jalan",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
+                                if (showDispatchDialog) {
+                                    DispatchSuratJalanDialog(
+                                        order = order,
+                                        onDismiss = { showDispatchDialog = false },
+                                        onConfirmShipment = { suratJalan, armada, sopir, catatan ->
+                                            showDispatchDialog = false
+                                            viewModel.shipOrderWithSuratJalan(order.id, suratJalan, armada, sopir, catatan) {}
+                                        }
                                     )
                                 }
                             }

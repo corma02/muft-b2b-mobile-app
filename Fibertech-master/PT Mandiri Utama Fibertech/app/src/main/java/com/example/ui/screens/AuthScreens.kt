@@ -83,8 +83,8 @@ fun LoginScreen(
     viewModel: FibertechViewModel,
     modifier: Modifier = Modifier
 ) {
-    var email by remember { mutableStateOf("sales@fibertech.co.id") }
-    var password by remember { mutableStateOf("sales123") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
@@ -182,6 +182,7 @@ fun LoginScreen(
                             errorMessage = null
                         },
                         label = { Text("Email Perusahaan / Klien") },
+                        placeholder = { Text("contoh: klien@perusahaan.co.id", color = Color.Gray) },
                         leadingIcon = {
                             Icon(Icons.Default.Email, contentDescription = null, tint = FiberNavyPrimary)
                         },
@@ -210,6 +211,7 @@ fun LoginScreen(
                             errorMessage = null
                         },
                         label = { Text("Kata Sandi") },
+                        placeholder = { Text("••••••••", color = Color.Gray) },
                         leadingIcon = {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = FiberNavyPrimary)
                         },
@@ -258,13 +260,14 @@ fun LoginScreen(
                     // Login Button
                     Button(
                         onClick = {
-                            if (email.isBlank() || password.isBlank()) {
+                            val cleanEmail = email.trim()
+                            if (cleanEmail.isBlank() || password.isBlank()) {
                                 errorMessage = "Email dan kata sandi wajib diisi"
                                 return@Button
                             }
                             isLoading = true
                             viewModel.login(
-                                email = email,
+                                email = cleanEmail,
                                 pass = password,
                                 onSuccess = { isLoading = false },
                                 onError = {
@@ -319,64 +322,6 @@ fun LoginScreen(
                                 .clickable { viewModel.navigateTo(AppScreen.Register) }
                                 .testTag("go_to_register_button")
                         )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Quick Demo Role Switcher
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.08f)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Akses Cepat Demo Role (1-Klik):",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        DemoRoleButton(
-                            title = "Klien",
-                            icon = Icons.Default.Business,
-                            color = FiberCyan,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            viewModel.loginAsDemo("SALES")
-                        }
-
-                        DemoRoleButton(
-                            title = "Staf Gudang",
-                            icon = Icons.Default.Inventory,
-                            color = FiberAmber,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            viewModel.loginAsDemo("WAREHOUSE")
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        DemoRoleButton(
-                            title = "Manajer",
-                            icon = Icons.Default.Engineering,
-                            color = Color(0xFF64B5F6),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            viewModel.loginAsDemo("MANAGER")
-                        }
                     }
                 }
             }
@@ -495,67 +440,51 @@ fun RegisterScreen(
                         .padding(20.dp)
                 ) {
                     Text(
-                        text = "1. Pilih Tingkat Akses / Role:",
+                        text = "1. Tingkat Akses / Role (Dikunci Klien B2B):",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = FiberNavyDark
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    UserRole.values().forEach { role ->
-                        val isSelected = selectedRole == role
-                        Surface(
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = FiberCyan.copy(alpha = 0.12f),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, FiberCyan)
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .clickable { selectedRole = role }
-                                .testTag("role_option_${role.name}"),
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) FiberCyan.copy(alpha = 0.12f) else Color(0xFFF8FAFC),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.5.dp,
-                                if (isSelected) FiberCyan else Color(0xFFE2E8F0)
-                            )
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = when (role) {
-                                        UserRole.SALES -> Icons.Default.Business
-                                        UserRole.WAREHOUSE -> Icons.Default.Inventory
-                                        UserRole.MANAGER -> Icons.Default.Engineering
-                                    },
-                                    contentDescription = null,
-                                    tint = if (isSelected) FiberTeal else Color.Gray,
-                                    modifier = Modifier.size(24.dp)
+                            Icon(
+                                Icons.Default.Business,
+                                contentDescription = null,
+                                tint = FiberTeal,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Klien (Mitra / Perusahaan B2B)",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = FiberNavyDark
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = role.displayName,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = if (isSelected) FiberNavyDark else Color(0xFF334155)
-                                    )
-                                    Text(
-                                        text = role.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color.Black
-                                    )
-                                }
-                                if (isSelected) {
-                                    Icon(
-                                        Icons.Outlined.CheckCircle,
-                                        contentDescription = "Selected",
-                                        tint = FiberTeal,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                Text(
+                                    text = "Registrasi publik khusus untuk Klien B2B. Akun Manajer & Staf Gudang didaftarkan internal oleh admin sistem.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.Black
+                                )
                             }
+                            Icon(
+                                Icons.Outlined.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = FiberTeal,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
 
@@ -721,7 +650,7 @@ fun RegisterScreen(
                                         showConfirmDialog = false
                                         isLoading = true
                                         viewModel.register(
-                                            email = email,
+                                            email = email.trim(),
                                             pass = password,
                                             fullName = fullName,
                                             role = selectedRole.name,

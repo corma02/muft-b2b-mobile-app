@@ -13,6 +13,7 @@ import com.example.data.model.ProductCatalogItem
 import com.example.data.model.ProductVariant
 import com.example.data.model.TankCalculationResult
 import com.example.data.repository.FibertechRepository
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,6 +44,10 @@ sealed class AppScreen {
     object AuditLogs : AppScreen()
     data class SupportTickets(val initialOrderId: String = "") : AppScreen()
     data class TicketDetail(val ticketDocId: String) : AppScreen()
+    object WarehouseFabrication : AppScreen()
+    object WarehouseShipping : AppScreen()
+    data class WarehouseStock(val initialFilter: String = "ALL") : AppScreen()
+    object WarehouseMutations : AppScreen()
 }
 
 class FibertechViewModel(
@@ -76,6 +81,57 @@ class FibertechViewModel(
     val notifications: StateFlow<List<NotificationEntity>> = repository.allNotifications
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val pendingApprovalCount: StateFlow<Int> = repository.pendingApprovalCount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    private val _catalogProducts = MutableStateFlow<List<ProductCatalogItem>>(repository.catalogProducts)
+    val catalogProductsState: StateFlow<List<ProductCatalogItem>> = _catalogProducts.asStateFlow()
+
+    val catalogProducts: List<ProductCatalogItem>
+        get() = catalogProductsState.value
+
+    val calculatorRates: StateFlow<FibertechRepository.CalculatorRates> = repository.listenCalculatorRates()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FibertechRepository.CalculatorRates())
+
+    val calcLength = MutableStateFlow("4.0")
+    val calcWidth = MutableStateFlow("3.0")
+    val calcHeight = MutableStateFlow("2.0")
+    val calcRegion = MutableStateFlow("Jabodetabek & Jawa Barat")
+    val calcAddress = MutableStateFlow("Proyek Pembangunan Gedung Pusat, Jakarta Timur")
+    val calculationResult = MutableStateFlow<TankCalculationResult?>(null)
+
+    val isSyncingErp = MutableStateFlow(false)
+    val lastSyncMessage = MutableStateFlow("Tersinkron dengan Cloud ERP Fibertech")
+    val isDarkTheme = MutableStateFlow(false)
+
+    val clientTickets: StateFlow<List<com.example.data.model.SupportTicket>> = repository.listenClientTickets()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val auditLogs: StateFlow<List<com.example.data.model.AuditLog>> = repository.listenAuditLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val escalatedTickets: StateFlow<List<com.example.data.model.SupportTicket>> = repository.listenEscalatedTickets()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        throwable.printStackTrace()
+        viewModelScope.launch {
+            _userMessage.emit("Terjadi kesalahan sistem: ${throwable.message ?: "Periksa koneksi Anda."}")
+        }
+    }
+
+    init {
+        viewModelScope.launch(exceptionHandler) {
+            repository.ensureCurrentUserProfileDoc()
+            calculateTank()
+        }
+        viewModelScope.launch(exceptionHandler) {
+            repository.listenCatalogProducts().collect { items ->
+                _catalogProducts.value = items
+            }
+        }
+    }
+
     fun fetchInvoiceForOrder(orderId: String, onResult: (InvoiceEntity) -> Unit) {
         viewModelScope.launch {
             val inv = repository.getInvoiceForOrder(orderId)
@@ -88,28 +144,6 @@ class FibertechViewModel(
                 }
             }
         }
-    }
-
-    val pendingApprovalCount: StateFlow<Int> = repository.pendingApprovalCount
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-
-    val catalogProducts: List<ProductCatalogItem> = repository.catalogProducts
-
-    val calcLength = MutableStateFlow("4.0")
-    val calcWidth = MutableStateFlow("3.0")
-    val calcHeight = MutableStateFlow("2.0")
-    val calcRegion = MutableStateFlow("Jabodetabek & Jawa Barat")
-    val calcAddress = MutableStateFlow("Proyek Pembangunan Gedung Pusat, Jakarta Timur")
-    val calculationResult = MutableStateFlow<TankCalculationResult?>(
-        TankCalculationResult.calculate(4.0, 3.0, 2.0, "Jabodetabek & Jawa Barat", "Proyek Pembangunan Gedung Pusat, Jakarta Timur")
-    )
-
-    val isSyncingErp = MutableStateFlow(false)
-    val lastSyncMessage = MutableStateFlow("Tersinkron dengan Cloud ERP Fibertech")
-    val isDarkTheme = MutableStateFlow(false)
-
-    init {
-        viewModelScope.launch { calculateTank() }
     }
 
     fun toggleDarkTheme(enabled: Boolean) {
@@ -126,14 +160,27 @@ class FibertechViewModel(
         val h = calcHeight.value.toDoubleOrNull() ?: 1.0
         val reg = calcRegion.value
         val addr = calcAddress.value
+        val rates = calculatorRates?.value
+        val pRate = rates?.panelRate ?: 1_450_000L
+        val fRate = rates?.frameRatePerM3 ?: 480_000L
+        val lRate = rates?.laborRatePerPanel ?: 185_000L
+
         calculationResult.value = TankCalculationResult.calculate(
-            l.coerceAtLeast(0.5), w.coerceAtLeast(0.5), h.coerceAtLeast(0.5), reg, addr
+            length = l.coerceAtLeast(0.5),
+            width = w.coerceAtLeast(0.5),
+            height = h.coerceAtLeast(0.5),
+            targetRegion = reg,
+            projectAddress = addr,
+            panelUnitRate = pRate,
+            frameRatePerM3 = fRate,
+            laborRatePerPanel = lRate
         )
     }
 
     fun login(email: String, pass: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val cleanEmail = email.trim()
         viewModelScope.launch {
-            val result = repository.authenticateUser(email, pass)
+            val result = repository.authenticateUser(cleanEmail, pass)
             result.onSuccess { user ->
                 _currentUser.value = user
                 _currentScreen.value = AppScreen.MainDashboard
@@ -163,8 +210,9 @@ class FibertechViewModel(
         email: String, pass: String, fullName: String, role: String, phone: String, company: String,
         onSuccess: () -> Unit, onError: (String) -> Unit
     ) {
+        val cleanEmail = email.trim()
         viewModelScope.launch {
-            val result = repository.registerUser(email, pass, fullName, role, phone, company)
+            val result = repository.registerUser(cleanEmail, pass, fullName, role, phone, company)
             result.onSuccess { user ->
                 _currentUser.value = user
                 _currentScreen.value = AppScreen.MainDashboard
@@ -235,10 +283,15 @@ class FibertechViewModel(
         }
     }
 
-    fun uploadPaymentProof(orderId: String, proofType: String, notes: String, proofUrl: String = "Struk_Transfer_Bukti_Bayar.jpg") {
+    fun uploadPaymentProof(orderId: String, proofType: String, notes: String, proofUrl: String = "Struk_Transfer_Bukti_Bayar.jpg", onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
-            repository.uploadPaymentProof(orderId, proofType, notes, proofUrl)
-            _userMessage.emit("Bukti $proofType berhasil diunggah! Menunggu verifikasi admin.")
+            val res = repository.uploadPaymentProof(orderId, proofType, notes, proofUrl)
+            if (res.isSuccess) {
+                _userMessage.emit("Bukti $proofType berhasil diunggah! Menunggu verifikasi Manajer.")
+                onSuccess()
+            } else {
+                _userMessage.emit("Gagal mengunggah bukti: ${res.exceptionOrNull()?.message}")
+            }
         }
     }
 
@@ -311,12 +364,38 @@ class FibertechViewModel(
     }
 
     // SPESIFIKASI 3: CUSTOMER SERVICE TICKETING ACTIONS & FLOWS
-    val clientTickets: StateFlow<List<com.example.data.model.SupportTicket>> = repository.listenClientTickets()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private var ticketObserveJob: kotlinx.coroutines.Job? = null
+    private var activeTicketDocId: String = ""
+
+    private val _ticketMessages = MutableStateFlow<List<com.example.data.model.TicketMessage>>(emptyList())
+    val ticketMessages: StateFlow<List<com.example.data.model.TicketMessage>> = _ticketMessages.asStateFlow()
+
+    fun startObservingTicketMessages(ticketDocId: String) {
+        if (ticketDocId.isBlank()) return
+        if (activeTicketDocId == ticketDocId && ticketObserveJob?.isActive == true) {
+            return
+        }
+
+        activeTicketDocId = ticketDocId
+        _ticketMessages.value = emptyList()
+
+        ticketObserveJob?.cancel()
+        ticketObserveJob = viewModelScope.launch(exceptionHandler) {
+            repository.listenTicketMessages(ticketDocId).collect { msgs ->
+                _ticketMessages.value = msgs
+            }
+        }
+    }
+
+    fun stopObservingTicketMessages() {
+        ticketObserveJob?.cancel()
+        ticketObserveJob = null
+        activeTicketDocId = ""
+    }
 
     fun listenTicketMessages(ticketDocId: String): StateFlow<List<com.example.data.model.TicketMessage>> {
-        return repository.listenTicketMessages(ticketDocId)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        startObservingTicketMessages(ticketDocId)
+        return ticketMessages
     }
 
     fun createSupportTicket(
@@ -359,11 +438,6 @@ class FibertechViewModel(
     }
 
     // MANAGERIAL FLOWS & ACTIONS
-    val auditLogs: StateFlow<List<com.example.data.model.AuditLog>> = repository.listenAuditLogs()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val escalatedTickets: StateFlow<List<com.example.data.model.SupportTicket>> = repository.listenEscalatedTickets()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun approveQuotationWithDiscount(
         orderId: String,
@@ -395,6 +469,131 @@ class FibertechViewModel(
                 onSuccess()
             } else {
                 _userMessage.emit("Gagal verifikasi pembayaran: ${res.exceptionOrNull()?.message}")
+            }
+        }
+    }
+
+    fun rejectPaymentByManager(
+        orderId: String,
+        paymentType: String,
+        reason: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val res = repository.rejectPaymentByManager(orderId, paymentType, reason)
+            if (res.isSuccess) {
+                _userMessage.emit("Bukti pembayaran $paymentType $orderId ditolak.")
+                onSuccess()
+            } else {
+                _userMessage.emit("Gagal menolak bukti pembayaran: ${res.exceptionOrNull()?.message}")
+            }
+        }
+    }
+
+    fun updateCalculatorRates(
+        panelRate: Long,
+        frameRatePerM3: Long,
+        laborRatePerPanel: Long,
+        ppnPercentage: Double,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val res = repository.updateCalculatorRates(panelRate, frameRatePerM3, laborRatePerPanel, ppnPercentage)
+            if (res.isSuccess) {
+                _userMessage.emit("Tarif kalkulator FRP berhasil diperbarui!")
+                calculateTank()
+                onSuccess()
+            } else {
+                _userMessage.emit("Gagal memperbarui tarif kalkulator: ${res.exceptionOrNull()?.message}")
+            }
+        }
+    }
+
+    fun completeOrder(orderId: String, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            val res = repository.completeOrder(orderId)
+            if (res.isSuccess) {
+                _userMessage.emit("Pesanan $orderId telah diselesaikan (Status: Selesai)!")
+                onSuccess()
+            } else {
+                _userMessage.emit("Gagal menyelesaikan pesanan: ${res.exceptionOrNull()?.message}")
+            }
+        }
+    }
+
+    fun startFabrication(orderId: String, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            val res = repository.startFabrication(orderId)
+            if (res.isSuccess) {
+                _userMessage.emit("Proses pabrikasi $orderId dimulai!")
+                onSuccess()
+            } else {
+                _userMessage.emit("Gagal memulai pabrikasi: ${res.exceptionOrNull()?.message}")
+            }
+        }
+    }
+
+    fun finishFabrication(orderId: String, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            val res = repository.finishFabrication(orderId)
+            if (res.isSuccess) {
+                _userMessage.emit("Pabrikasi $orderId selesai. Status: Siap Kirim!")
+                onSuccess()
+            } else {
+                _userMessage.emit("Gagal memproses status pabrikasi: ${res.exceptionOrNull()?.message}")
+            }
+        }
+    }
+
+    fun saveCatalogProduct(
+        item: ProductCatalogItem,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch(exceptionHandler) {
+            val res = repository.saveCatalogProduct(item)
+            if (res.isSuccess) {
+                _userMessage.emit("Katalog ${item.name} berhasil diperbarui!")
+                onSuccess()
+            } else {
+                val err = res.exceptionOrNull()?.localizedMessage ?: "Gagal menyimpan katalog produk."
+                _userMessage.emit("Gagal menyimpan katalog: $err")
+                onError(err)
+            }
+        }
+    }
+
+    fun deleteCatalogProduct(itemId: String, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            val res = repository.deleteCatalogProduct(itemId)
+            if (res.isSuccess) {
+                _userMessage.emit("Produk katalog berhasil dihapus.")
+                onSuccess()
+            } else {
+                _userMessage.emit("Gagal menghapus produk katalog: ${res.exceptionOrNull()?.message}")
+            }
+        }
+    }
+
+    fun addNewStockItem(
+        sku: String,
+        name: String,
+        category: String,
+        initialQty: Double,
+        minStock: Double,
+        unit: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch(exceptionHandler) {
+            val res = repository.addNewStockItem(sku, name, category, initialQty, minStock, unit)
+            if (res.isSuccess) {
+                _userMessage.emit("Item stok $name ($sku) berhasil ditambahkan!")
+                onSuccess()
+            } else {
+                val err = res.exceptionOrNull()?.localizedMessage ?: "Gagal menambahkan item stok."
+                _userMessage.emit("Gagal: $err")
+                onError(err)
             }
         }
     }

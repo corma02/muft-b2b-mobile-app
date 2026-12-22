@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,11 +27,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Biotech
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
@@ -47,6 +51,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -570,10 +579,23 @@ fun BreakdownRow(label: String, value: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodySmall, color = Color.Black)
-        Text(text = value, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = FiberNavyDark)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.Black,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = FiberNavyDark,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -585,6 +607,14 @@ fun ProductCatalogScreen(
     var selectedCategory by remember { mutableStateOf("Semua") }
     var searchQuery by remember { mutableStateOf("") }
 
+    val catalogList by viewModel.catalogProductsState.collectAsState()
+    val currentUser by viewModel.currentUser.collectAsState()
+    val rawRole = (currentUser?.role ?: "").trim().lowercase()
+    val isManager = rawRole.contains("manager") || rawRole.contains("manajer")
+
+    var editingProduct by remember { mutableStateOf<ProductCatalogItem?>(null) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+
     val categories = listOf(
         "Semua",
         "Water Storage System",
@@ -594,8 +624,8 @@ fun ProductCatalogScreen(
         "Coating & Protection Service"
     )
 
-    val filteredProducts = remember(selectedCategory, searchQuery) {
-        viewModel.catalogProducts.filter { item ->
+    val filteredProducts = remember(selectedCategory, searchQuery, catalogList) {
+        catalogList.filter { item ->
             val matchesCategory = if (selectedCategory == "Semua") true else item.category == selectedCategory
             val matchesSearch = if (searchQuery.isBlank()) true else {
                 item.name.contains(searchQuery, ignoreCase = true) ||
@@ -618,28 +648,52 @@ fun ProductCatalogScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(
-                onClick = { viewModel.navigateTo(AppScreen.MainDashboard) },
-                modifier = Modifier
-                    .background(Color.White, CircleShape)
-                    .border(1.dp, Color(0xFFE2E8F0), CircleShape)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = FiberNavyPrimary)
+                IconButton(
+                    onClick = { viewModel.navigateTo(AppScreen.MainDashboard) },
+                    modifier = Modifier
+                        .background(Color.White, CircleShape)
+                        .border(1.dp, Color(0xFFE2E8F0), CircleShape)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = FiberNavyPrimary)
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Katalog Produk Manufaktur FRP",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = FiberNavyDark,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = "PT Mandiri Utama Fibertech - Standard SNI & ISO",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Black,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = "Katalog Produk Manufaktur FRP",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = FiberNavyDark
-                )
-                Text(
-                    text = "PT Mandiri Utama Fibertech - Standard SNI & ISO",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.Black
-                )
+
+            if (isManager) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Button(
+                    onClick = { showCreateDialog = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = FiberTeal),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("+ Produk", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
             }
         }
 
@@ -701,6 +755,10 @@ fun ProductCatalogScreen(
             items(filteredProducts) { item ->
                 ProductCatalogCard(
                     product = item,
+                    isManager = isManager,
+                    onEditProduct = { prod ->
+                        editingProduct = prod
+                    },
                     onEstimate = {
                         viewModel.navigateTo(AppScreen.TankCalculator)
                     },
@@ -716,12 +774,340 @@ fun ProductCatalogScreen(
             }
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
+
+        if (showCreateDialog) {
+            EditCatalogProductDialog(
+                item = null,
+                onDismiss = { showCreateDialog = false },
+                onSave = { newItem, onSuccess, onError ->
+                    viewModel.saveCatalogProduct(
+                        item = newItem,
+                        onSuccess = {
+                            showCreateDialog = false
+                            onSuccess()
+                        },
+                        onError = onError
+                    )
+                }
+            )
+        }
+
+        editingProduct?.let { prod ->
+            EditCatalogProductDialog(
+                item = prod,
+                onDismiss = { editingProduct = null },
+                onSave = { updatedItem, onSuccess, onError ->
+                    viewModel.saveCatalogProduct(
+                        item = updatedItem,
+                        onSuccess = {
+                            editingProduct = null
+                            onSuccess()
+                        },
+                        onError = onError
+                    )
+                }
+            )
+        }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditCatalogProductDialog(
+    item: ProductCatalogItem?,
+    onDismiss: () -> Unit,
+    onSave: (ProductCatalogItem, onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit
+) {
+    val context = LocalContext.current
+    var name by remember { mutableStateOf(item?.name ?: "") }
+    var category by remember { mutableStateOf(item?.category ?: "Water Storage System") }
+    var subtitle by remember { mutableStateOf(item?.subtitle ?: "") }
+    var priceStr by remember { mutableStateOf(item?.startingPrice?.toString() ?: "") }
+    var unit by remember { mutableStateOf(item?.unit ?: "Per Unit") }
+    var materialSpecs by remember { mutableStateOf(item?.materialSpecs ?: "Standard Heavy Duty FRP SNI") }
+    var specsText by remember { mutableStateOf(item?.specifications?.joinToString("\n") ?: "") }
+
+    var isSaving by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var expandedCategory by remember { mutableStateOf(false) }
+
+    val categoryOptions = listOf(
+        "Water Storage System",
+        "Waste Water Treatment",
+        "Sanitation & Mobile Units",
+        "Industrial Tanks",
+        "Coating & Protection Service"
+    )
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!isSaving) onDismiss()
+        },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Edit, contentDescription = null, tint = FiberNavyPrimary)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (item == null) "Tambah Produk FRP Baru" else "Edit Harga & Spesifikasi Produk",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = FiberNavyDark
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (errorMessage != null) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFFFEBEE),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = errorMessage ?: "",
+                            color = Color(0xFFC62828),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                // 1. Nama Produk
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; errorMessage = null },
+                    label = { Text("Nama Produk FRP *") },
+                    placeholder = { Text("Contoh: Bio Septic Tank Biotech 2.000L") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 2. Kategori Dropdown Selector
+                ExposedDropdownMenuBox(
+                    expanded = expandedCategory,
+                    onExpandedChange = { expandedCategory = !expandedCategory }
+                ) {
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Kategori Produk *") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedCategory) },
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = expandedCategory,
+                        onDismissRequest = { expandedCategory = false }
+                    ) {
+                        categoryOptions.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text(cat) },
+                                onClick = {
+                                    category = cat
+                                    expandedCategory = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 3. Subjudul / Deskripsi Singkat
+                OutlinedTextField(
+                    value = subtitle,
+                    onValueChange = { subtitle = it },
+                    label = { Text("Subjudul / Deskripsi Ukuran & Kapasitas") },
+                    placeholder = { Text("Contoh: Kapasitas 2.000 Liter - Untuk 10-15 Pengguna") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 4. Harga Dasar (Rp) & Satuan
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = priceStr,
+                        onValueChange = { priceStr = it; errorMessage = null },
+                        label = { Text("Harga Dasar (Rp) *") },
+                        placeholder = { Text("misal: 12500000") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1.2f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        singleLine = true
+                    )
+
+                    OutlinedTextField(
+                        value = unit,
+                        onValueChange = { unit = it },
+                        label = { Text("Satuan") },
+                        placeholder = { Text("Per Unit") },
+                        modifier = Modifier.weight(0.8f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        singleLine = true
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 5. Standar Material & Sertifikasi
+                OutlinedTextField(
+                    value = materialSpecs,
+                    onValueChange = { materialSpecs = it },
+                    label = { Text("Standar Bahan & Sertifikasi") },
+                    placeholder = { Text("Contoh: Standard SNI & ISO 9001 - Garansi 10 Tahun") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 6. Spesifikasi Teknis (1 Poin Per Baris)
+                OutlinedTextField(
+                    value = specsText,
+                    onValueChange = { specsText = it },
+                    label = { Text("Spesifikasi Teknis (1 poin per baris)") },
+                    placeholder = { Text("Bahan FRP Heavy Duty\nAnti Korosif & Tahan Bahan Kimia\nSistem Bioseptic Media Sel") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.Black,
+                        unfocusedTextColor = Color.Black,
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanPriceStr = priceStr.replace(Regex("[^0-9]"), "")
+                    val priceVal = cleanPriceStr.toLongOrNull() ?: 0L
+
+                    if (name.isBlank()) {
+                        errorMessage = "Nama produk tidak boleh kosong."
+                        return@Button
+                    }
+                    if (priceVal <= 0L) {
+                        errorMessage = "Harga dasar harus berupa angka valid lebih dari Rp 0."
+                        return@Button
+                    }
+
+                    isSaving = true
+                    errorMessage = null
+
+                    val parsedSpecs = specsText.lines()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+
+                    val finalSpecs = if (parsedSpecs.isNotEmpty()) parsedSpecs else listOf("Heavy Duty FRP Industrial Standard")
+
+                    val productToSave = ProductCatalogItem(
+                        id = item?.id ?: "PROD-${System.currentTimeMillis()}",
+                        name = name.trim(),
+                        category = category.trim(),
+                        subtitle = subtitle.trim().ifBlank { name.trim() },
+                        specifications = finalSpecs,
+                        startingPrice = priceVal,
+                        unit = unit.trim().ifBlank { "Per Unit" },
+                        warrantyYears = item?.warrantyYears ?: 5,
+                        materialSpecs = materialSpecs.trim().ifBlank { "Heavy Duty FRP Standard SNI" },
+                        variants = item?.variants ?: emptyList()
+                    )
+
+                    onSave(productToSave, {
+                        isSaving = false
+                        Toast.makeText(context, "Produk ${productToSave.name} berhasil disimpan!", Toast.LENGTH_SHORT).show()
+                    }, { err ->
+                        isSaving = false
+                        errorMessage = err
+                    })
+                },
+                enabled = !isSaving && name.isNotBlank() && priceStr.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = FiberTeal),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Menyimpan...", color = Color.White)
+                } else {
+                    Text(if (item == null) "Tambah Produk" else "Simpan Perubahan", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !isSaving,
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Batal")
+            }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(16.dp)
+    )
 }
 
 @Composable
 fun ProductCatalogCard(
     product: ProductCatalogItem,
+    isManager: Boolean = false,
+    onEditProduct: ((ProductCatalogItem) -> Unit)? = null,
     onEstimate: () -> Unit,
     onOrderQuotation: (ProductCatalogItem, ProductVariant?) -> Unit
 ) {
@@ -909,28 +1295,40 @@ fun ProductCatalogCard(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (product.id == "PROD-FRP-ROOF") {
-                            OutlinedButton(
-                                onClick = onEstimate,
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text("Kalkulator", fontSize = 11.sp)
-                            }
-                        }
-
+                    if (isManager) {
                         Button(
-                            onClick = {
-                                if (product.variants.isNotEmpty()) {
-                                    showVariantModal = true
-                                } else {
-                                    onOrderQuotation(product, null)
-                                }
-                            },
+                            onClick = { onEditProduct?.invoke(product) },
                             shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = FiberNavyPrimary)
+                            colors = ButtonDefaults.buttonColors(containerColor = FiberTeal)
                         ) {
-                            Text("Ajukan Penawaran", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Edit Harga & Spesifikasi", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (product.id == "PROD-FRP-ROOF") {
+                                OutlinedButton(
+                                    onClick = onEstimate,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("Kalkulator", fontSize = 11.sp)
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    if (product.variants.isNotEmpty()) {
+                                        showVariantModal = true
+                                    } else {
+                                        onOrderQuotation(product, null)
+                                    }
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = FiberNavyPrimary)
+                            ) {
+                                Text("Ajukan Penawaran", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -1105,28 +1503,34 @@ fun CreateQuotationScreen(
     selectedVariant: ProductVariant? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
     val isInternalSales = currentUser?.role == "SALES"
+    val isFromCalculatorOrCatalog = initialResult != null || selectedProduct != null || selectedVariant != null
 
-    var clientCompany by remember { mutableStateOf(currentUser?.companyName ?: "PT Waskita Karya (Persero) Tbk") }
-    var clientName by remember { mutableStateOf(currentUser?.fullName ?: "Ir. Hendra Gunawan") }
-    var phone by remember { mutableStateOf(currentUser?.phoneNumber ?: "+62 812-3456-7890") }
+    var clientCompany by remember { mutableStateOf(currentUser?.companyName?.takeIf { it.isNotBlank() } ?: "") }
+    var clientName by remember { mutableStateOf(currentUser?.fullName?.takeIf { it.isNotBlank() } ?: "") }
+    var phone by remember { mutableStateOf(currentUser?.phoneNumber?.takeIf { it.isNotBlank() } ?: "") }
 
     val defaultLocation = initialResult?.let {
         if (it.projectAddress.isNotBlank()) "${it.projectAddress} (${it.targetRegion})"
         else it.targetRegion
-    } ?: "Proyek Pembangunan Gedung Pusat, Jakarta Timur"
+    } ?: ""
 
     var projectLocation by remember { mutableStateOf(defaultLocation) }
 
-    val defaultProductType = selectedProduct?.name ?: "FRP Modular Roof Tank Heavy Duty"
+    val defaultProductType = when {
+        selectedProduct != null -> selectedProduct.name
+        initialResult != null -> "FRP Modular Roof Tank Heavy Duty"
+        else -> ""
+    }
     var productType by remember { mutableStateOf(defaultProductType) }
 
     val defaultDim = when {
         selectedVariant != null -> "${selectedVariant.name} (${selectedVariant.description})"
         selectedProduct != null -> selectedProduct.subtitle
         initialResult != null -> "${initialResult.length}m x ${initialResult.width}m x ${initialResult.height}m (${FibertechRepository.formatRupiah(initialResult.volumeLiters)} Liter)"
-        else -> "4.0m x 3.0m x 2.0m (24.000 Liter)"
+        else -> ""
     }
 
     var dimensionsSummary by remember { mutableStateOf(defaultDim) }
@@ -1135,16 +1539,16 @@ fun CreateQuotationScreen(
         selectedVariant != null -> selectedVariant.price.toString()
         selectedProduct != null -> selectedProduct.startingPrice.toString()
         initialResult != null -> (initialResult.estimatedTotal + initialResult.estimatedShippingFee).toString()
-        else -> "52000000"
+        else -> ""
     }
 
     var basePriceStr by remember { mutableStateOf(defaultBasePrice) }
     var discountStr by remember { mutableStateOf("0") }
-    var paymentScheme by remember { mutableStateOf("TERMIN") } // "TERMIN" or "PEMBAYARAN_PENUH"
+    var paymentScheme by remember { mutableStateOf("TERMIN") }
     var notes by remember {
         mutableStateOf(
             if (selectedProduct != null) "Pengajuan penawaran resmi untuk produk ${selectedProduct.name} - ${selectedVariant?.name ?: "Standard Unit"}."
-            else "Pengajuan penawaran resmi B2B standar PT Mandiri Utama Fibertech."
+            else ""
         )
     }
 
@@ -1299,6 +1703,7 @@ fun CreateQuotationScreen(
                     value = productType,
                     onValueChange = { productType = it },
                     label = { Text("Tipe Produk Fiberglass") },
+                    placeholder = { Text("Contoh: Tangki Panel FRP 50.000 Liter Custom", color = Color.Gray) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.Black,
@@ -1315,6 +1720,7 @@ fun CreateQuotationScreen(
                     value = dimensionsSummary,
                     onValueChange = { dimensionsSummary = it },
                     label = { Text("Dimensi & Kapasitas Volume") },
+                    placeholder = { Text("Contoh: 5.0m x 4.0m x 2.5m (50.000 Liter)", color = Color.Gray) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.Black,
@@ -1327,55 +1733,44 @@ fun CreateQuotationScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                if (isInternalSales) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = basePriceStr,
-                            onValueChange = { basePriceStr = it },
-                            label = { Text("Harga Dasar (Rp)") },
-                            modifier = Modifier.weight(1f),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.Black,
-                                unfocusedTextColor = Color.Black,
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(10.dp)
-                        )
-
-                        OutlinedTextField(
-                            value = discountStr,
-                            onValueChange = { discountStr = it },
-                            label = { Text("Diskon Khusus (Rp)") },
-                            modifier = Modifier.weight(1f),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.Black,
-                                unfocusedTextColor = Color.Black,
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                    }
-                } else {
-                    // TUGAS 3: HARGA DASAR DIKUNCI (READ-ONLY = #F3F4F6 & #6B7280) & DISKON DIHILANGKAN SAMA SEKALI
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
-                        value = basePriceStr,
+                        value = if (isFromCalculatorOrCatalog) "Rp ${FibertechRepository.formatRupiah(basePrice)}" else basePriceStr,
+                        onValueChange = { if (!isFromCalculatorOrCatalog) basePriceStr = it },
+                        readOnly = isFromCalculatorOrCatalog,
+                        enabled = !isFromCalculatorOrCatalog,
+                        label = { Text("Harga Dasar (Rp)") },
+                        placeholder = { Text("Contoh: 50000000", color = Color.Gray) },
+                        modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            disabledTextColor = Color(0xFF334155),
+                            disabledContainerColor = Color(0xFFF1F5F9),
+                            disabledLabelColor = Color(0xFF64748B),
+                            disabledBorderColor = Color(0xFFCBD5E1)
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = "Rp 0",
                         onValueChange = { },
                         readOnly = true,
                         enabled = false,
-                        label = { Text("Harga Dasar Pabrikasi + Logistik (Dikunci System)") },
-                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Diskon Khusus (Rp)") },
+                        modifier = Modifier.weight(1f),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors = OutlinedTextFieldDefaults.colors(
-                            disabledTextColor = Color(0xFF6B7280),
-                            disabledContainerColor = Color(0xFFF3F4F6),
-                            disabledLabelColor = Color(0xFF6B7280),
+                            disabledTextColor = Color(0xFF334155),
+                            disabledContainerColor = Color(0xFFF1F5F9),
+                            disabledLabelColor = Color(0xFF64748B),
                             disabledBorderColor = Color(0xFFCBD5E1)
                         ),
                         shape = RoundedCornerShape(10.dp)
@@ -1495,7 +1890,11 @@ fun CreateQuotationScreen(
                             )
                         }
 
-                        if (paymentScheme == "TERMIN") {
+                        if (paymentScheme == "PEMBAYARAN_PENUH") {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = Color(0xFFCBD5E1))
+                            BreakdownRow("Pembayaran Cash 100% (Awal PO)", "Rp ${FibertechRepository.formatRupiah(total)}")
+                            BreakdownRow("Pelunasan Akhir", "Rp 0")
+                        } else {
                             HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = Color(0xFFCBD5E1))
                             BreakdownRow("Wajib DP 50% (Awal Pabrikasi)", "Rp ${FibertechRepository.formatRupiah(total / 2)}")
                             BreakdownRow("Pelunasan 50% (Sebelum Kirim)", "Rp ${FibertechRepository.formatRupiah(total - (total / 2))}")
@@ -1510,20 +1909,102 @@ fun CreateQuotationScreen(
         // Submit Button
         Button(
             onClick = {
-                viewModel.submitQuotation(
-                    clientName = clientName,
-                    clientCompany = clientCompany,
-                    phone = phone,
-                    location = projectLocation,
-                    productType = productType,
-                    dimensions = dimensionsSummary,
-                    panelCount = initialResult?.totalPanels ?: 36,
-                    volumeLiters = initialResult?.volumeLiters ?: 24000L,
-                    basePrice = basePrice,
-                    discount = discount,
-                    notes = notes,
-                    paymentScheme = paymentScheme
+                val poNumber = "PO-MUFT-${(1000..9999).random()}"
+                val subtotalVal = basePrice
+                val ppnVal = (subtotalVal * 0.11).toLong()
+                val totalVal = subtotalVal + ppnVal
+
+                val isCash100 = paymentScheme == "PEMBAYARAN_PENUH"
+                val dpVal = if (isCash100) totalVal else (totalVal / 2)
+                val finalVal = if (isCash100) 0L else (totalVal - dpVal)
+
+                val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                val orderRef = firestore.collection("orders").document(poNumber)
+
+                val orderMap = hashMapOf<String, Any?>(
+                    "client_id" to currentUid,
+                    "client_name" to clientName,
+                    "pic_name" to clientName,
+                    "company_name" to clientCompany,
+                    "phone" to phone,
+                    "shipping_address" to projectLocation,
+                    "product_name" to productType,
+                    "tank_spec" to dimensionsSummary,
+                    "notes" to notes,
+                    "status" to "Draf",
+                    "po_number" to "",
+                    "financials" to hashMapOf(
+                        "subtotal" to subtotalVal.toDouble(),
+                        "discount_amount" to 0.0,
+                        "ppn_amount" to ppnVal.toDouble(),
+                        "total_amount" to totalVal.toDouble(),
+                        "payment_scheme" to (if (isCash100) "CASH_100" else "TERMIN_50_50"),
+                        "dp_payment" to hashMapOf(
+                            "amount" to dpVal.toDouble(),
+                            "status" to "UNPAID",
+                            "ref_number" to "",
+                            "sender_note" to ""
+                        ),
+                        "final_payment" to hashMapOf(
+                            "amount" to finalVal.toDouble(),
+                            "status" to "UNPAID",
+                            "ref_number" to "",
+                            "sender_note" to ""
+                        )
+                    ),
+                    "delivery_bast" to hashMapOf(
+                        "is_confirmed" to false
+                    ),
+                    "created_at" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                    "updated_at" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+
+                    // Support keys for ViewModel & UI mapping
+                    "id" to poNumber,
+                    "order_id" to poNumber,
+                    "clientName" to clientName,
+                    "clientCompany" to clientCompany,
+                    "contactPhone" to phone,
+                    "projectLocation" to projectLocation,
+                    "productType" to productType,
+                    "dimensionsSummary" to dimensionsSummary,
+                    "panelCount" to (initialResult?.totalPanels ?: 36),
+                    "volumeLiters" to (initialResult?.volumeLiters ?: 24000L),
+                    "basePrice" to basePrice,
+                    "requestedDiscount" to 0L,
+                    "taxAmount" to ppnVal,
+                    "totalPrice" to totalVal,
+                    "paymentScheme" to paymentScheme,
+                    "dpAmount" to dpVal,
+                    "finalPaymentAmount" to finalVal,
+                    "paymentStatus" to "BELUM_BAYAR",
+                    "dpPaymentStatus" to "UNPAID",
+                    "finalPaymentStatus" to "UNPAID",
+                    "proofAttachmentUrl" to "",
+                    "trackingLocation" to "Draf Penawaran Berhasil Diterbitkan - Menunggu Review / Approval"
                 )
+
+                orderRef.set(orderMap, com.google.firebase.firestore.SetOptions.merge())
+                    .addOnSuccessListener {
+                        Toast.makeText(context, "Pengajuan PO berhasil dikirim!", Toast.LENGTH_SHORT).show()
+                        viewModel.submitQuotation(
+                            clientName = clientName,
+                            clientCompany = clientCompany,
+                            phone = phone,
+                            location = projectLocation,
+                            productType = productType,
+                            dimensions = dimensionsSummary,
+                            panelCount = initialResult?.totalPanels ?: 36,
+                            volumeLiters = initialResult?.volumeLiters ?: 24000L,
+                            basePrice = basePrice,
+                            discount = 0L,
+                            notes = notes,
+                            paymentScheme = paymentScheme
+                        )
+                    }
+                    .addOnFailureListener { e ->
+                        Toast.makeText(context, "Gagal mengirim PO: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
             },
             modifier = Modifier
                 .fillMaxWidth()

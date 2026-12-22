@@ -40,9 +40,10 @@ data class OrderEntity(
     val dpAmount: Long = 0L,
     val finalPaymentAmount: Long = 0L,
     val paymentStatus: String = "BELUM_BAYAR", // "BELUM_BAYAR", "MENUNGGU_VERIFIKASI", "LUNAS"
-    val dpPaymentStatus: String = "UNPAID", // "UNPAID", "WAITING_VERIFICATION", "VERIFIED"
-    val finalPaymentStatus: String = "UNPAID", // "UNPAID", "WAITING_VERIFICATION", "VERIFIED"
-    val proofAttachmentUrl: String? = null
+    val dpPaymentStatus: String = "UNPAID", // "UNPAID", "WAITING_VERIFICATION", "VERIFIED", "REJECTED"
+    val finalPaymentStatus: String = "UNPAID", // "UNPAID", "WAITING_VERIFICATION", "VERIFIED", "REJECTED"
+    val proofAttachmentUrl: String? = null,
+    val rejectionReason: String? = null
 )
 
 @Entity(tableName = "stock_items")

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MenuBook
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
@@ -99,12 +101,20 @@ fun MainDashboardScreen(
     val orders by viewModel.allOrders.collectAsState()
     val lowStockItems by viewModel.lowStockItems.collectAsState()
     val pendingApprovalCount by viewModel.pendingApprovalCount.collectAsState()
+    val draftOrdersCount = orders.count { it.status.equals("Draf", ignoreCase = true) || it.status.equals("DRAFT", ignoreCase = true) }
+    val clientTickets by viewModel.clientTickets.collectAsState()
+    val openTicketsCount = clientTickets.count { it.status == "OPEN" }
     val notifications by viewModel.notifications.collectAsState()
     val unreadNotifCount = notifications.count { !it.isRead }
 
     var showSettingsDialog by remember { mutableStateOf(false) }
 
-    val role = currentUser?.role ?: "SALES"
+    val rawRole = currentUser?.role ?: "SALES"
+    val role = when {
+        rawRole.equals("manager", ignoreCase = true) || rawRole.equals("manajer", ignoreCase = true) -> "MANAGER"
+        rawRole.equals("gudang", ignoreCase = true) || rawRole.equals("warehouse", ignoreCase = true) -> "WAREHOUSE"
+        else -> "SALES"
+    }
     val scrollState = rememberScrollState()
 
     Column(
@@ -284,6 +294,8 @@ fun MainDashboardScreen(
             }
         }
 
+        val firstOrderId = orders.firstOrNull()?.id ?: ""
+
         // Real-Time KPI Stats Cards
         Row(
             modifier = Modifier
@@ -298,38 +310,62 @@ fun MainDashboardScreen(
                 color = FiberNavyPrimary,
                 modifier = Modifier.weight(1f)
             ) {
-                viewModel.navigateTo(AppScreen.OrderDetail(""))
+                viewModel.navigateTo(AppScreen.OrderDetail(firstOrderId))
             }
 
-            if (role == "SALES") {
-                QuickKpiCard(
-                    title = "Katalog Produk",
-                    value = "${viewModel.catalogProducts.size}",
-                    subtitle = "Manufaktur FRP",
-                    color = FiberCyan,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    viewModel.navigateTo(AppScreen.ProductCatalog)
+            when (role) {
+                "SALES" -> {
+                    QuickKpiCard(
+                        title = "Katalog Produk",
+                        value = "${viewModel.catalogProducts.size}",
+                        subtitle = "Manufaktur FRP",
+                        color = FiberCyan,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        viewModel.navigateTo(AppScreen.ProductCatalog)
+                    }
                 }
-            } else {
-                QuickKpiCard(
-                    title = "Approval",
-                    value = "$pendingApprovalCount",
-                    subtitle = "Menunggu",
-                    color = if (pendingApprovalCount > 0) FiberAmber else FiberGreen,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    viewModel.navigateTo(AppScreen.ManagerApprovals)
-                }
+                "MANAGER" -> {
+                    QuickKpiCard(
+                        title = "Approval",
+                        value = "$draftOrdersCount",
+                        subtitle = "Menunggu",
+                        color = if (draftOrdersCount > 0) FiberAmber else FiberGreen,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        viewModel.navigateTo(AppScreen.ManagerApprovals)
+                    }
 
-                QuickKpiCard(
-                    title = "Stok ROP",
-                    value = "${lowStockItems.size}",
-                    subtitle = "Item Kritis",
-                    color = if (lowStockItems.isNotEmpty()) FiberRed else FiberTeal,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    viewModel.navigateTo(AppScreen.InventoryLog)
+                    QuickKpiCard(
+                        title = "Log Audit",
+                        value = "${viewModel.auditLogs.collectAsState().value.size}",
+                        subtitle = "Aktivitas",
+                        color = FiberTeal,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        viewModel.navigateTo(AppScreen.AuditLogs)
+                    }
+                }
+                "WAREHOUSE" -> {
+                    QuickKpiCard(
+                        title = "Stok ROP",
+                        value = "${lowStockItems.size}",
+                        subtitle = "Item Kritis",
+                        color = if (lowStockItems.isNotEmpty()) FiberRed else FiberTeal,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        viewModel.navigateTo(AppScreen.InventoryLog)
+                    }
+
+                    QuickKpiCard(
+                        title = "Log Mutasi",
+                        value = "${viewModel.recentStockLogs.collectAsState().value.size}",
+                        subtitle = "Transaksi",
+                        color = FiberAmber,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        viewModel.navigateTo(AppScreen.InventoryLog)
+                    }
                 }
             }
         }
@@ -395,7 +431,7 @@ fun MainDashboardScreen(
                         badge = "Status & Dokumen",
                         testTag = "menu_order_tracking"
                     ) {
-                        viewModel.navigateTo(AppScreen.OrderDetail(""))
+                        viewModel.navigateTo(AppScreen.OrderDetail(firstOrderId))
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -413,42 +449,69 @@ fun MainDashboardScreen(
                 }
 
                 "WAREHOUSE" -> {
-                    // Feature 2: Role Staf Gudang / Operasional
+                    val productionCount = orders.count {
+                        it.status.equals("Approval", ignoreCase = true) ||
+                        it.status.equals("Pabrikasi", ignoreCase = true) ||
+                        it.status.equals("FABRICATION", ignoreCase = true) ||
+                        it.status.equals("PROSES_PABRIKASI", ignoreCase = true)
+                    }
+                    val shippingCount = orders.count {
+                        it.status.equals("Siap Kirim", ignoreCase = true) ||
+                        it.status.equals("Kirim", ignoreCase = true) ||
+                        it.status.equals("SHIPPING", ignoreCase = true) ||
+                        it.status.equals("Dalam Pengiriman", ignoreCase = true)
+                    }
+                    val criticalStockCount = lowStockItems.size
+                    val logCount = viewModel.recentStockLogs.collectAsState().value.size
+
                     ActionModuleCard(
-                        title = "Pencatatan Barang Masuk & Keluar",
-                        description = "Catat mutasi cepat saat material tiba dari supplier atau keluar ke lini pabrikasi",
-                        icon = Icons.Default.Inventory,
+                        title = "Antrean Pabrikasi & Produksi",
+                        description = "Kelola alur produksi pesanan disetujui (Mulai Pabrikasi -> Tandai Siap Kirim)",
+                        icon = Icons.Default.Engineering,
                         color = FiberAmber,
-                        badge = "Fast Logging",
-                        testTag = "menu_inventory_log"
+                        badge = "$productionCount Order",
+                        testTag = "menu_warehouse_fabrication"
                     ) {
-                        viewModel.navigateTo(AppScreen.InventoryLog)
+                        viewModel.navigateTo(AppScreen.WarehouseFabrication)
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     ActionModuleCard(
-                        title = "Stock Opname Mobile Langsung",
-                        description = "Verifikasi fisik persediaan gudang berkala langsung dari smartphone & cek selisih",
-                        icon = Icons.Default.AssignmentTurnedIn,
+                        title = "Pengiriman & Logistik Proyek",
+                        description = "Terbitkan Surat Jalan pengiriman untuk pesanan lunas & pantau BAST Klien",
+                        icon = Icons.Default.LocalShipping,
                         color = FiberTeal,
-                        badge = "Audit Lapangan",
-                        testTag = "menu_stock_opname"
+                        badge = "$shippingCount Siap Kirim",
+                        testTag = "menu_warehouse_shipping"
                     ) {
-                        viewModel.navigateTo(AppScreen.StockOpname)
+                        viewModel.navigateTo(AppScreen.WarehouseShipping)
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     ActionModuleCard(
-                        title = "Peringatan Stok Minimum (Stock Alert)",
-                        description = "${lowStockItems.size} Item berada di bawah Reorder Point. Rekomendasi order ke supplier.",
-                        icon = Icons.Default.Warning,
-                        color = FiberRed,
-                        badge = "Batas Kritis ROP",
-                        testTag = "menu_stock_alert"
+                        title = "Stok Material & Stock Opname",
+                        description = "Manajemen saldo persediaan bahan baku FRP, panel SMC, & audit opname fisik",
+                        icon = Icons.Default.Inventory,
+                        color = FiberNavyPrimary,
+                        badge = if (criticalStockCount > 0) "$criticalStockCount ROP" else "Stok Aman",
+                        testTag = "menu_warehouse_stock"
                     ) {
-                        viewModel.navigateTo(AppScreen.InventoryLog)
+                        viewModel.navigateTo(AppScreen.WarehouseStock(initialFilter = "ALL"))
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    ActionModuleCard(
+                        title = "Mutasi Barang Masuk & Keluar",
+                        description = "Pencatatan mutasi barang masuk supplier/pabrik & mutasi keluar pemakaian PO",
+                        icon = Icons.Default.History,
+                        color = FiberNavyDark,
+                        badge = "$logCount Mutasi",
+                        testTag = "menu_warehouse_mutations"
+                    ) {
+                        viewModel.navigateTo(AppScreen.WarehouseMutations)
                     }
                 }
 
@@ -456,10 +519,10 @@ fun MainDashboardScreen(
                     // Feature 3: Role Manajer / Supervisor
                     ActionModuleCard(
                         title = "Persetujuan Penawaran (Approval System)",
-                        description = "$pendingApprovalCount Penawaran B2B memerlukan persetujuan harga khusus dari Manajer",
+                        description = "$draftOrdersCount Penawaran B2B memerlukan persetujuan harga khusus dari Manajer",
                         icon = Icons.Default.AssignmentTurnedIn,
                         color = FiberAmber,
-                        badge = "$pendingApprovalCount Pending",
+                        badge = "$draftOrdersCount Pending",
                         testTag = "menu_manager_approval"
                     ) {
                         viewModel.navigateTo(AppScreen.ManagerApprovals)
@@ -484,11 +547,37 @@ fun MainDashboardScreen(
                         title = "Log Riwayat Aktivitas & ERP Server",
                         description = "Audit trail real-time Firestore, rekap aktivitas manajerial & tiket CS eskalasi",
                         icon = Icons.Default.CloudDone,
-                        color = FiberTeal,
+                        color = FiberNavyPrimary,
                         badge = "Real-Time Audit",
                         testTag = "menu_erp_sync"
                     ) {
                         viewModel.navigateTo(AppScreen.AuditLogs)
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    ActionModuleCard(
+                        title = "Manajemen Katalog & Harga Produk",
+                        description = "Tambah & perbarui harga dasar katalog manufaktur FRP (SMC Tank, Septic, Toilet, Lining)",
+                        icon = Icons.Default.ShoppingBag,
+                        color = FiberTeal,
+                        badge = "Manajemen Harga",
+                        testTag = "menu_manager_catalog"
+                    ) {
+                        viewModel.navigateTo(AppScreen.ProductCatalog)
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    ActionModuleCard(
+                        title = "Layanan CS & Tiket Konsultasi Klien",
+                        description = "Lihat daftar tiket klien, balas konsultasi teknis B2B, & selesaikan tiket",
+                        icon = Icons.Default.SupportAgent,
+                        color = FiberTeal,
+                        badge = "$openTicketsCount Open",
+                        testTag = "menu_manager_cs_tickets"
+                    ) {
+                        viewModel.navigateTo(AppScreen.SupportTickets())
                     }
                 }
             }
@@ -512,7 +601,11 @@ fun MainDashboardScreen(
                     text = "Lihat Semua",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = FiberTeal,
-                    modifier = Modifier.clickable { viewModel.navigateTo(AppScreen.OrderDetail("")) }
+                    modifier = Modifier.clickable {
+                        if (role == "MANAGER") viewModel.navigateTo(AppScreen.ManagerApprovals)
+                        else if (role == "WAREHOUSE") viewModel.navigateTo(AppScreen.WarehouseFabrication)
+                        else viewModel.navigateTo(AppScreen.OrderDetail(firstOrderId))
+                    }
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -665,11 +758,10 @@ fun ActionModuleCard(
 }
 
 fun getRoleTitle(role: String): String {
-    return when (role) {
-        "SALES" -> "Klien (Pemesanan & Estimasi)"
-        "WAREHOUSE" -> "Staf Gudang (Manajemen Stok)"
-        "MANAGER" -> "Manajer / Supervisor (Approval & Pengawasan)"
-        else -> role
+    return when {
+        role.equals("manager", ignoreCase = true) || role.equals("MANAGER", ignoreCase = true) -> "Manajer / Supervisor (Approval & Pengawasan)"
+        role.equals("gudang", ignoreCase = true) || role.equals("warehouse", ignoreCase = true) || role.equals("WAREHOUSE", ignoreCase = true) -> "Staf Gudang (Manajemen Stok & Logistik)"
+        else -> "Klien (Pemesanan & Estimasi)"
     }
 }
 
@@ -756,10 +848,11 @@ fun SettingsDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text("Akses Peran (Role):", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                                 Text(getRoleTitle(currentUser?.role ?: "SALES"), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = FiberNavyDark)
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = FiberTeal
@@ -768,7 +861,9 @@ fun SettingsDialog(
                                     text = currentUser?.role ?: "SALES",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }

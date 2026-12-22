@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -97,30 +98,33 @@ fun ManagerApprovalScreen(
 ) {
     val orders by viewModel.allOrders.collectAsState()
 
-    // TAB 0: Penawaran Baru (status Draf / DRAFT / PENDING_REVIEW / WAITING_APPROVAL)
+    // TAB 0: Review Draf (HANYA status Draf / DRAFT)
     val newQuotationOrders = remember(orders) {
         orders.filter {
-            it.status == "Draf" || it.status == "DRAFT" || it.status == "PENDING_REVIEW" || it.status == "WAITING_APPROVAL"
+            it.status.equals("Draf", ignoreCase = true) || it.status.equals("DRAFT", ignoreCase = true)
         }
     }
 
-    // TAB 1: Verifikasi Bayar (financials.dp_payment.status == WAITING_VERIFICATION or paymentStatus == MENUNGGU_VERIFIKASI)
+    // TAB 1: Verifikasi Bayar (financials.dp_payment.status == WAITING_VERIFICATION or final_payment.status == WAITING_VERIFICATION)
     val paymentVerificationOrders = remember(orders) {
         orders.filter {
-            it.paymentStatus == "MENUNGGU_VERIFIKASI" || it.dpPaymentStatus == "WAITING_VERIFICATION" || it.finalPaymentStatus == "WAITING_VERIFICATION"
+            it.dpPaymentStatus == "WAITING_VERIFICATION" || it.finalPaymentStatus == "WAITING_VERIFICATION" ||
+            it.paymentStatus == "MENUNGGU_VERIFIKASI" || it.paymentStatus == "WAITING_VERIFICATION"
         }
     }
 
-    // TAB 2: Riwayat Approval (status != Draf)
+    // TAB 2: Riwayat Approval (status bukan Draf dan bukan Ditolak)
     val previousDecisions = remember(orders) {
         orders.filter {
-            it.status != "Draf" && it.status != "DRAFT" && it.status != "PENDING_REVIEW"
+            !it.status.equals("Draf", ignoreCase = true) && !it.status.equals("DRAFT", ignoreCase = true) &&
+            !it.status.equals("Ditolak", ignoreCase = true) && !it.status.equals("REJECTED", ignoreCase = true)
         }
     }
 
-    var selectedTab by remember { mutableStateOf(0) } // 0: Penawaran Baru, 1: Verifikasi Bayar, 2: Riwayat Approval
+    var selectedTab by remember { mutableStateOf(0) } // 0: Review Draf, 1: Verifikasi Bayar, 2: Riwayat Approval
 
     var selectedOrderForAction by remember { mutableStateOf<OrderEntity?>(null) }
+    var selectedOrderForRejectPayment by remember { mutableStateOf<OrderEntity?>(null) }
     var actionType by remember { mutableStateOf("APPROVE") } // APPROVE, REJECT, VALIDATE_PAYMENT
 
     Column(
@@ -162,7 +166,7 @@ fun ManagerApprovalScreen(
             }
         }
 
-        // 3 TABS (Penawaran Baru, Verifikasi Bayar, Riwayat Approval)
+        // 3 TABS (Review Draf, Verifikasi Bayar, Riwayat Approval)
         TabRow(
             selectedTabIndex = selectedTab,
             containerColor = Color.White,
@@ -171,7 +175,7 @@ fun ManagerApprovalScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Penawaran Baru (${newQuotationOrders.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                text = { Text("Review Draf (${newQuotationOrders.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             )
             Tab(
                 selected = selectedTab == 1,
@@ -187,7 +191,7 @@ fun ManagerApprovalScreen(
 
         when (selectedTab) {
             0 -> {
-                // TAB 0: Penawaran Baru
+                // TAB 0: Review Draf
                 if (newQuotationOrders.isEmpty()) {
                     EmptyStateBox(message = "Tidak ada penawaran Draf baru yang membutuhkan approval Manajer saat ini.")
                 } else {
@@ -231,6 +235,9 @@ fun ManagerApprovalScreen(
                                 onValidate = {
                                     selectedOrderForAction = order
                                     actionType = "VALIDATE_PAYMENT"
+                                },
+                                onRejectPayment = {
+                                    selectedOrderForRejectPayment = order
                                 }
                             )
                         }
@@ -250,7 +257,12 @@ fun ManagerApprovalScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(previousDecisions, key = { it.id }) { order ->
-                            PreviousDecisionCard(order = order)
+                            PreviousDecisionCard(
+                                order = order,
+                                onCompleteOrder = {
+                                    viewModel.completeOrder(order.id)
+                                }
+                            )
                         }
                     }
                 }
@@ -274,6 +286,20 @@ fun ManagerApprovalScreen(
                 onConfirmValidate = { paymentType ->
                     selectedOrderForAction = null
                     viewModel.validatePaymentByManager(order.id, paymentType) {}
+                }
+            )
+        }
+
+        // Modal Reject Payment Dialog
+        selectedOrderForRejectPayment?.let { order ->
+            val isFinal = order.finalPaymentStatus == "WAITING_VERIFICATION"
+            val payType = if (isFinal) "PELUNASAN" else "DP"
+            RejectPaymentDialog(
+                order = order,
+                onDismiss = { selectedOrderForRejectPayment = null },
+                onConfirmReject = { reason ->
+                    selectedOrderForRejectPayment = null
+                    viewModel.rejectPaymentByManager(order.id, payType, reason) {}
                 }
             )
         }
@@ -416,7 +442,8 @@ fun NewQuotationCard(
 @Composable
 fun PaymentVerificationCard(
     order: OrderEntity,
-    onValidate: () -> Unit
+    onValidate: () -> Unit,
+    onRejectPayment: () -> Unit
 ) {
     val isFinal = order.finalPaymentStatus == "WAITING_VERIFICATION"
     val payLabel = if (isFinal) "Pelunasan (50%)" else "DP (50%)"
@@ -473,35 +500,115 @@ fun PaymentVerificationCard(
                     ) {
                         Icon(Icons.Default.Payments, contentDescription = null, tint = FiberTeal, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "No. Ref Bank Klien: ${order.proofAttachmentUrl}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = FiberNavyDark
-                        )
+                        Column {
+                            Text("Bukti Transfer Klien (Read-Only):", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                            Text(
+                                text = order.proofAttachmentUrl ?: "-",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                color = FiberNavyDark
+                            )
+                        }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Button(
-                onClick = onValidate,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = FiberNavyPrimary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Validasi Pembayaran $payLabel", fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                    onClick = onRejectPayment,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FiberRed)
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Tolak Bukti", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = onValidate,
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .height(44.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FiberGreen)
+                ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Verifikasi Sah", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
 
 @Composable
-fun PreviousDecisionCard(order: OrderEntity) {
+fun RejectPaymentDialog(
+    order: OrderEntity,
+    onDismiss: () -> Unit,
+    onConfirmReject: (reason: String) -> Unit
+) {
+    var reason by remember { mutableStateOf("") }
+    val isFinal = order.finalPaymentStatus == "WAITING_VERIFICATION"
+    val payLabel = if (isFinal) "Pelunasan" else "DP"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tolak Bukti Pembayaran $payLabel", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = FiberNavyDark) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Masukkan alasan penolakan bukti pembayaran agar Klien dapat mengirimkan nomor referensi transfer yang benar:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = { Text("Alasan Penolakan Bukti *") },
+                    placeholder = { Text("Contoh: Ref transfer tidak ditemukan di mutasi bank / nominal tidak sesuai") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    minLines = 2
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (reason.isNotBlank()) {
+                        onConfirmReject(reason)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = FiberRed),
+                shape = RoundedCornerShape(8.dp),
+                enabled = reason.isNotBlank()
+            ) {
+                Text("Konfirmasi Tolak", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) { Text("Batal") }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(16.dp)
+    )
+}
+
+@Composable
+fun PreviousDecisionCard(
+    order: OrderEntity,
+    onCompleteOrder: (() -> Unit)? = null
+) {
+    val isDiterima = order.status == "Diterima" || order.status == "RECEIVED"
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -535,6 +642,22 @@ fun PreviousDecisionCard(order: OrderEntity) {
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
+
+            if (isDiterima && onCompleteOrder != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = onCompleteOrder,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FiberGreen)
+                ) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Selesaikan Pesanan", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
         }
     }
 }
@@ -548,10 +671,10 @@ fun ApprovalDecisionDialog(
     onConfirmReject: (reason: String) -> Unit,
     onConfirmValidate: (paymentType: String) -> Unit
 ) {
-    var discountStr by remember { mutableStateOf("0") }
+    var discountStr by remember { mutableStateOf(order.requestedDiscount.toString()) }
     var notes by remember {
         mutableStateOf(
-            if (actionType == "APPROVE") "Disetujui Manajer. Segera proses produksi pabrikasi."
+            if (actionType == "APPROVE") "Disetujui Manajer. Silakan lanjutkan konfirmasi pembayaran."
             else if (actionType == "REJECT") "Mohon maaf diskon melebihi pagu margin produksi B2B."
             else "Pembayaran terverifikasi sesuai mutasi bank resmi PT Mandiri Utama Fibertech."
         )
@@ -656,7 +779,7 @@ fun ApprovalDecisionDialog(
                             BreakdownRow("Subtotal", "Rp ${FibertechRepository.formatRupiah(subtotalCalc)}")
                             BreakdownRow("PPN 11%", "Rp ${FibertechRepository.formatRupiah(ppnCalc)}")
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = Color(0xFFCBD5E1))
-                            BreakdownRow("Total Akibat Diskon", "Rp ${FibertechRepository.formatRupiah(totalCalc)}")
+                            BreakdownRow("Total Kontrak (Inc. PPN)", "Rp ${FibertechRepository.formatRupiah(totalCalc)}")
                             if (order.paymentScheme != "PEMBAYARAN_PENUH") {
                                 BreakdownRow("DP 50% Wajib Klien", "Rp ${FibertechRepository.formatRupiah(dpCalc)}")
                                 BreakdownRow("Pelunasan 50% Akhir", "Rp ${FibertechRepository.formatRupiah(finalCalc)}")
@@ -700,9 +823,24 @@ fun ExecutiveDashboardScreen(
 
     val totalActiveTransactions = orders.filter { it.status != "DITOLAK" && it.status != "REJECTED" }.sumOf { it.totalPrice }
     val totalOrdersCount = orders.size
-    val completedOrders = orders.count { it.status == "COMPLETED" || it.status == "Selesai" || it.status == "Diterima" }
-    val inProgressOrders = orders.count { it.status == "Pabrikasi" || it.status == "FABRICATION" || it.status == "SHIPPING" || it.status == "Kirim" || it.status == "Approval" }
-    val pendingApproval = orders.count { it.status == "Draf" || it.status == "DRAFT" || it.status == "PENDING_REVIEW" || it.status == "WAITING_APPROVAL" }
+
+    val draftCount = orders.count {
+        it.status.equals("Draf", ignoreCase = true) || it.status.equals("DRAFT", ignoreCase = true)
+    }
+    val approvedWaitingPaymentCount = orders.count {
+        it.status.equals("Approval", ignoreCase = true) || it.status.equals("APPROVED", ignoreCase = true) ||
+        it.status.equals("WAITING_APPROVAL", ignoreCase = true) || it.status.equals("DISETUJUI", ignoreCase = true)
+    }
+    val inProgressOrders = orders.count {
+        it.status.equals("Pabrikasi", ignoreCase = true) || it.status.equals("FABRICATION", ignoreCase = true) ||
+        it.status.equals("PROSES_PABRIKASI", ignoreCase = true) || it.status.equals("Siap Kirim", ignoreCase = true) ||
+        it.status.equals("READY_TO_SHIP", ignoreCase = true) || it.status.equals("Kirim", ignoreCase = true) ||
+        it.status.equals("SHIPPING", ignoreCase = true) || it.status.equals("Dalam Pengiriman", ignoreCase = true)
+    }
+    val completedOrders = orders.count {
+        it.status.equals("Diterima", ignoreCase = true) || it.status.equals("RECEIVED", ignoreCase = true) ||
+        it.status.equals("Selesai", ignoreCase = true) || it.status.equals("COMPLETED", ignoreCase = true)
+    }
 
     val scrollState = rememberScrollState()
 
@@ -743,51 +881,81 @@ fun ExecutiveDashboardScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        var showCalcRatesDialog by remember { mutableStateOf(false) }
+        val calcRates by viewModel.calculatorRates.collectAsState()
+
         // Cloud ERP Sync Card
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = FiberNavyPrimary,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CloudDone, contentDescription = null, tint = FiberCyan, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.CloudDone, contentDescription = null, tint = FiberCyan, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Firebase Cloud Sync (Real-Time)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Cloud ERP Terhubung",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
+                            text = "Data transaksi, stok & tarif real-time Firestore",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFB0BEC5)
                         )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = lastSyncMessage,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFB0BEC5)
-                    )
-                }
 
-                Button(
-                    onClick = { viewModel.refreshManagerData() },
-                    colors = ButtonDefaults.buttonColors(containerColor = FiberCyan),
-                    shape = RoundedCornerShape(8.dp),
-                    enabled = !isSyncing,
-                    modifier = Modifier.testTag("erp_sync_button")
-                ) {
-                    if (isSyncing) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.CloudSync, contentDescription = null, tint = FiberNavyDark, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Sinkronkan", color = FiberNavyDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = { viewModel.refreshManagerData() },
+                        colors = ButtonDefaults.buttonColors(containerColor = FiberCyan),
+                        shape = RoundedCornerShape(8.dp),
+                        enabled = !isSyncing,
+                        modifier = Modifier.testTag("erp_sync_button")
+                    ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.CloudSync, contentDescription = null, tint = FiberNavyDark, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Sinkronkan", color = FiberNavyDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedButton(
+                    onClick = { showCalcRatesDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FiberCyan),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, FiberCyan.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Konfigurasi Tarif Kalkulator Estimasi FRP", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
+        }
+
+        if (showCalcRatesDialog) {
+            ConfigureCalculatorRatesDialog(
+                rates = calcRates,
+                onDismiss = { showCalcRatesDialog = false },
+                onSave = { pRate, fRate, lRate, ppn ->
+                    showCalcRatesDialog = false
+                    viewModel.updateCalculatorRates(pRate, fRate, lRate, ppn)
+                }
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -829,9 +997,10 @@ fun ExecutiveDashboardScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                PipelineBarRow("Menunggu Approval Manager", pendingApproval, totalOrdersCount, FiberAmber)
+                PipelineBarRow("Draf Penawaran Menunggu Review", draftCount, totalOrdersCount, FiberAmber)
+                PipelineBarRow("Disetujui (Menunggu Pembayaran)", approvedWaitingPaymentCount, totalOrdersCount, FiberNavyPrimary)
                 PipelineBarRow("Dalam Pabrikasi & Logistik", inProgressOrders, totalOrdersCount, FiberTeal)
-                PipelineBarRow("Pesanan Selesai & Lunas", completedOrders, totalOrdersCount, FiberGreen)
+                PipelineBarRow("Pesanan Selesai & Diterima", completedOrders, totalOrdersCount, FiberGreen)
             }
         }
 
@@ -852,32 +1021,70 @@ fun ExecutiveDashboardScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                stockItems.take(5).forEach { item ->
-                    val isLow = item.currentStock <= item.minStock
-                    Row(
+                if (stockItems.isEmpty()) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = item.name, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = FiberNavyDark)
-                            Text(text = "${item.id} • Rak: ${item.locationRack}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = if (isLow) FiberRed.copy(alpha = 0.12f) else FiberGreen.copy(alpha = 0.12f)
+                        Text(
+                            text = "Belum ada data stok persediaan gudang di Firestore.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                viewModel.recordStock(
+                                    "MAT-RSN-01", "MASUK", 14.0, "Pabrik Utama Cikarang", "Inisialisasi Stok Awal Resin Yukalac"
+                                )
+                                viewModel.recordStock(
+                                    "MAT-CSM-450", "MASUK", 48.0, "Pabrik Utama Cikarang", "Inisialisasi Stok Awal Matt Fiberglass 300"
+                                )
+                                viewModel.recordStock(
+                                    "MAT-KAT-MEP", "MASUK", 6.0, "Pabrik Utama Cikarang", "Inisialisasi Stok Awal Katalis MEKPO"
+                                )
+                                viewModel.recordStock(
+                                    "FG-PNL-100", "MASUK", 8.0, "Pabrik Utama Cikarang", "Inisialisasi Stok Awal Panel SMC 1x1m"
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = FiberTeal),
+                            shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text(
-                                text = "${item.currentStock} ${item.unit}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (isLow) FiberRed else FiberGreen,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
+                            Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Inisialisasi Data Stok Awal Gudang", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                } else {
+                    stockItems.take(5).forEach { item ->
+                        val isLow = item.currentStock <= item.minStock
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = item.name, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = FiberNavyDark)
+                                Text(text = "${item.id} • Rak: ${item.locationRack}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isLow) FiberRed.copy(alpha = 0.12f) else FiberGreen.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = "${item.currentStock} ${item.unit}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isLow) FiberRed else FiberGreen,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                    }
                 }
             }
         }
@@ -1079,4 +1286,95 @@ fun PipelineBarRow(label: String, count: Int, total: Int, color: Color) {
             )
         }
     }
+}
+
+@Composable
+fun ConfigureCalculatorRatesDialog(
+    rates: FibertechRepository.CalculatorRates,
+    onDismiss: () -> Unit,
+    onSave: (Long, Long, Long, Double) -> Unit
+) {
+    var panelRateStr by remember { mutableStateOf(rates.panelRate.toString()) }
+    var frameRateStr by remember { mutableStateOf(rates.frameRatePerM3.toString()) }
+    var laborRateStr by remember { mutableStateOf(rates.laborRatePerPanel.toString()) }
+    var ppnStr by remember { mutableStateOf(rates.ppnPercentage.toString()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Konfigurasi Tarif Kalkulator Estimasi FRP",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = FiberNavyDark
+            )
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Text("Ubah tarif dasar pembuatan tangki FRP yang berlaku secara langsung pada kalkulator Klien:", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = panelRateStr,
+                    onValueChange = { panelRateStr = it },
+                    label = { Text("Tarif Modul Panel SMC / m² (Rp)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = frameRateStr,
+                    onValueChange = { frameRateStr = it },
+                    label = { Text("Tarif Rangka UNP / m³ Volume (Rp)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = laborRateStr,
+                    onValueChange = { laborRateStr = it },
+                    label = { Text("Tarif Upah Perakitan / Panel (Rp)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = ppnStr,
+                    onValueChange = { ppnStr = it },
+                    label = { Text("Persentase PPN (%)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val pRate = panelRateStr.toLongOrNull() ?: rates.panelRate
+                    val fRate = frameRateStr.toLongOrNull() ?: rates.frameRatePerM3
+                    val lRate = laborRateStr.toLongOrNull() ?: rates.laborRatePerPanel
+                    val ppn = ppnStr.toDoubleOrNull() ?: rates.ppnPercentage
+                    onSave(pRate, fRate, lRate, ppn)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = FiberTeal),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Simpan Konfigurasi Tarif", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(8.dp)) { Text("Batal") }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(16.dp)
+    )
 }

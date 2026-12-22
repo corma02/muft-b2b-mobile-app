@@ -122,5 +122,9 @@ fun FibertechApp(viewModel: FibertechViewModel) {
         is AppScreen.AuditLogs -> com.example.ui.screens.AuditLogsScreen(viewModel = viewModel)
         is AppScreen.SupportTickets -> com.example.ui.screens.SupportTicketsScreen(viewModel = viewModel, initialOrderId = screen.initialOrderId)
         is AppScreen.TicketDetail -> com.example.ui.screens.TicketDetailScreen(viewModel = viewModel, ticketDocId = screen.ticketDocId)
+        is AppScreen.WarehouseFabrication -> com.example.ui.screens.WarehouseFabricationScreen(viewModel = viewModel)
+        is AppScreen.WarehouseShipping -> com.example.ui.screens.WarehouseShippingScreen(viewModel = viewModel)
+        is AppScreen.WarehouseStock -> com.example.ui.screens.WarehouseStockScreen(viewModel = viewModel, initialFilter = screen.initialFilter)
+        is AppScreen.WarehouseMutations -> com.example.ui.screens.WarehouseMutationScreen(viewModel = viewModel)
     }
 }

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -127,7 +128,36 @@ fun NotificationScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(notifications) { notif ->
-                    NotificationCard(notif = notif)
+                    NotificationCard(
+                        notif = notif,
+                        onClick = {
+                            val refId = notif.referenceId.orEmpty()
+                            val orders = viewModel.allOrders.value
+                            val validOrderExists = refId.isNotBlank() && orders.any { it.id == refId }
+                            when {
+                                notif.title.contains("Tiket", ignoreCase = true) || notif.message.contains("tiket", ignoreCase = true) -> {
+                                    if (refId.isNotBlank()) {
+                                        viewModel.navigateTo(AppScreen.TicketDetail(refId))
+                                    } else {
+                                        viewModel.navigateTo(AppScreen.SupportTickets())
+                                    }
+                                }
+                                validOrderExists -> viewModel.navigateTo(AppScreen.OrderDetail(refId))
+                                notif.category == "APPROVAL" -> viewModel.navigateTo(AppScreen.ManagerApprovals)
+                                notif.category == "STOCK" -> viewModel.navigateTo(AppScreen.InventoryLog)
+                                notif.category == "ERP" -> viewModel.navigateTo(AppScreen.AuditLogs)
+                                refId.startsWith("PO") -> {
+                                    val firstId = orders.firstOrNull()?.id
+                                    if (firstId != null) {
+                                        viewModel.navigateTo(AppScreen.OrderDetail(firstId))
+                                    } else {
+                                        viewModel.navigateTo(AppScreen.MainDashboard)
+                                    }
+                                }
+                                else -> viewModel.navigateTo(AppScreen.MainDashboard)
+                            }
+                        }
+                    )
                 }
                 item { Spacer(modifier = Modifier.height(30.dp)) }
             }
@@ -136,7 +166,10 @@ fun NotificationScreen(
 }
 
 @Composable
-fun NotificationCard(notif: NotificationEntity) {
+fun NotificationCard(
+    notif: NotificationEntity,
+    onClick: () -> Unit = {}
+) {
     val sdf = SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault())
     val dateStr = sdf.format(Date(notif.timestamp))
 
@@ -148,7 +181,9 @@ fun NotificationCard(notif: NotificationEntity) {
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
